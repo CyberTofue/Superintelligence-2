@@ -8,7 +8,7 @@ import torch.nn.functional as F
 from datasets import load_dataset
 from checkpoints import build_payload, read_status, save_payload, save_status, stage_handoff_path, stage_paths
 from config import Config
-from data import Source, stream_source
+from data import Source, _as_text, stream_source
 from model import Model
 from train import _lr_multiplier, _strip_compile_prefix, build_adamw, load_model_checkpoint
 
@@ -28,6 +28,20 @@ _SFT_OPENMATH_SOURCE = Source(
     None,
     "cot",
     ("problem", "generated_solution", "expected_answer"),
+)
+_SFT_OPENCODE_SOURCE = Source(
+    "opencode_sft",
+    "nvidia/OpenCodeReasoning",
+    "split_0",
+    "split_0",
+    ("input", "output"),
+)
+_SFT_SCIENCE_SOURCE = Source(
+    "nemotron_science_sft",
+    "nvidia/Llama-Nemotron-Post-Training-Dataset",
+    "SFT",
+    "science",
+    ("input", "output"),
 )
 
 
@@ -56,6 +70,18 @@ def _strip_think_tags(text: str) -> str:
     return text.replace("<think>", "").replace("</think>", "").strip()
 
 
+def _split_think_and_answer(output: str) -> tuple[str, str]:
+    text = output.strip()
+    open_idx = text.find("<think>")
+    close_idx = text.find("</think>")
+    if open_idx != -1 and close_idx > open_idx:
+        reasoning = text[open_idx + len("<think>") : close_idx].strip()
+        answer = text[close_idx + len("</think>") :].strip()
+        if answer:
+            return reasoning, answer
+    return "", _strip_think_tags(text)
+
+
 def _split_gsm8k(answer: str) -> tuple[str, str] | None:
     cleaned = re.sub(r"<<[^>]*>>", "", answer).strip()
     match = re.search(r"####\s*([^\n]+)", cleaned)
@@ -65,7 +91,7 @@ def _split_gsm8k(answer: str) -> tuple[str, str] | None:
     final = match.group(1).strip()
     if not final:
         return None
-    return body, final
+    return body, f"\\boxed{{{final}}}"
 
 
 def _split_boxed_solution(solution: str, expected: str | None = None) -> tuple[str, str] | None:
@@ -73,23 +99,23 @@ def _split_boxed_solution(solution: str, expected: str | None = None) -> tuple[s
     final = _extract_boxed_raw(text) or ((expected or "").strip() or None)
     if not final:
         return None
-    return text, final
+    return text, f"\\boxed{{{final}}}"
 
 
 def _classify_effort(reasoning_tokens: int, cfg: Config) -> str | None:
-    if reasoning_tokens <= getattr(cfg, "sft_low_max_tokens", 200):
+    if reasoning_tokens <= getattr(cfg, "sft_low_max_tokens", 256):
         return "low"
-    if reasoning_tokens <= getattr(cfg, "sft_medium_max_tokens", 700):
+    if reasoning_tokens <= getattr(cfg, "sft_medium_max_tokens", 1024):
         return "medium"
-    if reasoning_tokens <= getattr(cfg, "sft_high_max_tokens", 2500):
+    if reasoning_tokens <= getattr(cfg, "sft_high_max_tokens", 4096):
         return "high"
     return None
 
 
-def _build_effort_reply(reasoning: str, final_answer: str, effort: str) -> str:
-    if effort == "none":
-        return f"<think></think>\n\n\\boxed{{{final_answer}}}"
-    return f"<think>\n{reasoning}\n</think>\n\n\\boxed{{{final_answer}}}"
+def _build_effort_reply(reasoning: str, final_body: str, effort: str) -> str:
+    if effort == "none" or not reasoning:
+        return f"<think></think>\n\n{final_body}"
+    return f"<think>\n{reasoning}\n</think>\n\n{final_body}"
 
 
 def _gsm8k_sft_stream(cfg: Config, seed_offset: int = 0):
@@ -149,6 +175,44 @@ def _openmath_sft_stream(cfg: Config, seed_offset: int = 0):
         epoch += 1
 
 
+def _opencode_sft_stream(cfg: Config, seed_offset: int = 0):
+    epoch = 0
+    while True:
+        yielded = False
+        for ex in stream_source(_SFT_OPENCODE_SOURCE, seed=cfg.seed + seed_offset + epoch, buffer_size=256, data_dir=cfg.data_dir):
+            prompt = _as_text(ex.get("input"))
+            output = _as_text(ex.get("output"))
+            if not prompt or not output:
+                continue
+            reasoning, answer = _split_think_and_answer(output)
+            if not answer:
+                continue
+            yielded = True
+            yield prompt, reasoning, answer
+        if not yielded:
+            return
+        epoch += 1
+
+
+def _science_sft_stream(cfg: Config, seed_offset: int = 0):
+    epoch = 0
+    while True:
+        yielded = False
+        for ex in stream_source(_SFT_SCIENCE_SOURCE, seed=cfg.seed + seed_offset + epoch, buffer_size=256, data_dir=cfg.data_dir):
+            prompt = _as_text(ex.get("input"))
+            output = _as_text(ex.get("output"))
+            if not prompt or not output:
+                continue
+            reasoning, answer = _split_think_and_answer(output)
+            if not answer:
+                continue
+            yielded = True
+            yield prompt, reasoning, answer
+        if not yielded:
+            return
+        epoch += 1
+
+
 def _arc_sft_stream(cfg: Config, seed_offset: int = 0):
     cache_dir = os.path.join(cfg.data_dir, "datasets")
     os.makedirs(cache_dir, exist_ok=True)
@@ -178,16 +242,18 @@ def _arc_sft_stream(cfg: Config, seed_offset: int = 0):
                 chosen = label_map.get(ans, "")
                 prompt = f"{ex['question']}\n{options}\nPut the final answer letter inside \\boxed{{}}."
                 reasoning = f"Evaluating the options, {ans} ({chosen}) best answers the question." if chosen else f"Option {ans} best answers the question."
-                yield prompt, reasoning, ans
+                yield prompt, reasoning, f"\\boxed{{{ans}}}"
         epoch += 1
 
 
 def _sft_example_stream(cfg: Config, seed_offset: int = 0):
     sources = [
-        ("gsm8k", getattr(cfg, "sft_gsm8k_weight", 0.30), lambda: _gsm8k_sft_stream(cfg, seed_offset)),
-        ("math", getattr(cfg, "sft_math_weight", 0.25), lambda: _math_sft_stream(cfg, seed_offset)),
-        ("openmath", getattr(cfg, "sft_openmath_weight", 0.30), lambda: _openmath_sft_stream(cfg, seed_offset)),
-        ("arc", getattr(cfg, "sft_arc_weight", 0.15), lambda: _arc_sft_stream(cfg, seed_offset)),
+        ("gsm8k", getattr(cfg, "sft_gsm8k_weight", 0.22), lambda: _gsm8k_sft_stream(cfg, seed_offset)),
+        ("math", getattr(cfg, "sft_math_weight", 0.20), lambda: _math_sft_stream(cfg, seed_offset)),
+        ("openmath", getattr(cfg, "sft_openmath_weight", 0.23), lambda: _openmath_sft_stream(cfg, seed_offset)),
+        ("opencode", getattr(cfg, "sft_opencode_weight", 0.15), lambda: _opencode_sft_stream(cfg, seed_offset)),
+        ("science", getattr(cfg, "sft_science_weight", 0.10), lambda: _science_sft_stream(cfg, seed_offset)),
+        ("arc", getattr(cfg, "sft_arc_weight", 0.10), lambda: _arc_sft_stream(cfg, seed_offset)),
     ]
     sources = [s for s in sources if s[1] > 0]
     rng = random.Random(cfg.seed + seed_offset)
@@ -245,15 +311,15 @@ def _sft_batches(cfg: Config, tok, seed_offset: int = 0):
     rng = random.Random(cfg.seed + seed_offset + 991)
     none_prob = float(getattr(cfg, "sft_none_fraction", 0.15))
     buf_ids, buf_labels = [], []
-    for question, reasoning, final_answer in _sft_example_stream(cfg, seed_offset=seed_offset):
-        if rng.random() < none_prob:
+    for question, reasoning, final_body in _sft_example_stream(cfg, seed_offset=seed_offset):
+        if not reasoning or rng.random() < none_prob:
             effort = "none"
         else:
             r_len = len(tok(reasoning, add_special_tokens=False).input_ids)
             effort = _classify_effort(r_len, cfg)
             if effort is None:
                 continue
-        reply = _build_effort_reply(reasoning, final_answer, effort)
+        reply = _build_effort_reply(reasoning, final_body, effort)
         ids, labels = format_sft_example(question, reply, tok, cfg.max_seq_len, effort=effort)
         if len(ids) < 2 or len(ids) >= cfg.max_seq_len or not any(label != -100 for label in labels[1:]):
             continue
@@ -346,13 +412,15 @@ def train_sft(cfg: Config, tok, device: torch.device | None = None, checkpoint: 
     if device.type == "cuda":
         torch.set_float32_matmul_precision("high")
     torch.manual_seed(cfg.seed)
-    model = Model(cfg).to(device)
+    sft_cfg = Config(**{k: (False if k == "use_mtp" else v) for k, v in vars(cfg).items()})
+    model = Model(sft_cfg).to(device)
     optimizer = build_adamw(model, lr=cfg.sft_lr, weight_decay=cfg.weight_decay)
     start_step, tokens_seen = 0, 0
     if checkpoint and os.path.exists(checkpoint):
         ckpt = torch.load(checkpoint, map_location=device, weights_only=False)
         if isinstance(ckpt, dict) and "model" in ckpt:
-            model.load_state_dict(_strip_compile_prefix(ckpt["model"]))
+            clean = {k: v for k, v in _strip_compile_prefix(ckpt["model"]).items() if not k.startswith("mtp.")}
+            model.load_state_dict(clean)
             if getattr(model.cfg, "tie_embeddings", True):
                 model.lm_head.weight = model.tok_emb.weight
             if ckpt.get("stage") == "sft" and "optimizer" in ckpt:

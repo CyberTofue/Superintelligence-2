@@ -19,7 +19,7 @@ Superintelligence 2 is the second model in the Superintelligence ecosystem, with
 ## Training Pipeline
 
 1. **Pretraining**: 50B tokens across a 70/30 two-phase curriculum of general, educational, math, code, and reasoning data with local `data/` caching, intra-document attention and boundary loss masking, background prefetching, DDP scaling, and instant resume.
-2. **Supervised Fine-Tuning**: length-filtered, effort-bucketed CoT distillation (GSM8K, Hendrycks MATH, OpenMathReasoning CoT, AI2 ARC) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`) with prompt loss masking and held-out validation checkpointing.
+2. **Supervised Fine-Tuning**: 6-source all-domain effort-bucketed CoT distillation (GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, AI2 ARC) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`) with prompt loss masking and held-out validation checkpointing.
 3. **Reasoning RL**: budget-aware SAPO (Soft Adaptive Policy Optimization) + Dr. GRPO + DAPO (smooth asymmetric temperature-gated trust regions, unbiased zero-mean advantages, dynamic sampling, batched KV-cached rollouts, accuracy + format + effort-budget rewards, held-out GSM8K/MATH/ARC + WikiText-103 eval).
 
 ## Reasoning Effort Levels

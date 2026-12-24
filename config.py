@@ -72,10 +72,12 @@ class Config:
     sft_low_max_tokens: int = 200
     sft_medium_max_tokens: int = 700
     sft_high_max_tokens: int = 2500
-    sft_gsm8k_weight: float = 0.30
-    sft_math_weight: float = 0.25
-    sft_openmath_weight: float = 0.30
-    sft_arc_weight: float = 0.15
+    sft_gsm8k_weight: float = 0.22
+    sft_math_weight: float = 0.20
+    sft_openmath_weight: float = 0.23
+    sft_opencode_weight: float = 0.15
+    sft_science_weight: float = 0.10
+    sft_arc_weight: float = 0.10
     sft_output: str = "checkpoints/sft/latest.pt"
 
     grpo_steps: int = 300
