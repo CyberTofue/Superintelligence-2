@@ -61,10 +61,10 @@ class Config:
     pretrain_output: str = "checkpoints/pretrain/latest.pt"
     resume_path: str | None = None
 
-    sft_steps: int = 1200
+    sft_steps: int = 1500
     sft_lr: float = 8e-5
     sft_min_lr: float = 8e-6
-    sft_warmup_steps: int = 80
+    sft_warmup_steps: int = 100
     sft_eval_interval: int = 100
     sft_eval_steps: int = 8
     sft_save_interval: int = 100
