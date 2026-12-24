@@ -1,6 +1,6 @@
 # Superintelligence 2
 
-A 151.5M reasoning language model and full training stack built from scratch in PyTorch.
+A 151.5M reasoning language model with a state-of-the-art architecture, built from scratch in PyTorch.
 
 Superintelligence 2 is the second model in the Superintelligence ecosystem, with each model designed to reach the reasoning frontier for its size.
 
