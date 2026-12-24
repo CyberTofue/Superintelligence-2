@@ -13,7 +13,7 @@ Superintelligence 2 is the second model in the Superintelligence ecosystem, with
 - Hybrid sliding-window (1024) and global attention (every 4th layer, including final layer) with fused intra-document FlexAttention masking
 - Native KV-cache support for fast generation and RL rollouts
 - Final logit soft-capping (30.0)
-- Polar Express Muon with Cautious Weight Decay + fused AdamW and a WSD schedule
+- Polar Switch (PS2-55) Muon with Cautious Weight Decay + fused AdamW and a WSD schedule
 
 ## Training Pipeline
 
