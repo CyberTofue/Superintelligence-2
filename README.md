@@ -1,25 +1,26 @@
 # Superintelligence 2
 
-A 151.5M reasoning language model with a state-of-the-art architecture, built from scratch in PyTorch.
+A 151.6M reasoning language model with a state-of-the-art architecture, built from scratch in PyTorch.
 
 Superintelligence 2 is the second model in the Superintelligence ecosystem, with each model designed to reach the reasoning frontier for its size.
 
 ## Architecture
 
-- 151.5M parameter deep-and-thin decoder-only transformer (28 layers, d_model 640, 10Q/2KV 5:1 GQA, 4096 context)
+- 151.6M parameter deep-and-thin decoder-only transformer (28 layers, d_model 640, 10Q/2KV 5:1 GQA, 4096 context)
+- Block Attention Residuals (Block AttnRes across 7 depth blocks) replacing fixed residual addition with learned depth-wise softmax attention
 - Sandwich RMSNorm (pre- and post-sublayer), SwiGLU (d_ff 1920), and tied embeddings
 - Dual-base shared RoPE (theta 10k local / 100k global)
 - Grouped-query attention with QK normalization, Value Residual connections, and head-specific Gated Attention
 - Hybrid sliding-window (1024) and global attention (every 4th layer, including final layer) with fused intra-document FlexAttention masking
 - Native KV-cache support for fast generation and RL rollouts
 - Final logit soft-capping (30.0)
-- Polar Switch (PS2-55) Muon with Cautious Weight Decay + fused AdamW and a WSD schedule
+- NorMuon (neuron-wise normalized) with Polar Switch (PS2-55) orthogonalization and Cautious Weight Decay + fused AdamW, `1-sqrt` WSD schedule, and native multi-GPU DDP (`torchrun`) support
 
 ## Training Pipeline
 
-1. **Pretraining**: 50B tokens across a 70/30 two-phase curriculum of general, educational, math, code, and reasoning data with local `data/` caching, intra-document attention and boundary loss masking, background prefetching, and instant resume.
+1. **Pretraining**: 50B tokens across a 70/30 two-phase curriculum of general, educational, math, code, and reasoning data with local `data/` caching, intra-document attention and boundary loss masking, background prefetching, DDP scaling, and instant resume.
 2. **Supervised Fine-Tuning**: length-filtered, effort-bucketed CoT distillation (GSM8K, Hendrycks MATH, OpenMathReasoning CoT, AI2 ARC) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`) with prompt loss masking and held-out validation checkpointing.
-3. **Reasoning RL**: budget-aware Dr. GRPO + DAPO (unbiased zero-mean advantages, global token-level loss, asymmetric Clip-Higher, dynamic sampling, batched KV-cached rollouts, accuracy + format + effort-budget rewards, held-out GSM8K/MATH/ARC + WikiText-103 eval).
+3. **Reasoning RL**: budget-aware SAPO (Soft Adaptive Policy Optimization) + Dr. GRPO + DAPO (smooth asymmetric temperature-gated trust regions, unbiased zero-mean advantages, dynamic sampling, batched KV-cached rollouts, accuracy + format + effort-budget rewards, held-out GSM8K/MATH/ARC + WikiText-103 eval).
 
 ## Reasoning Effort Levels
 
@@ -62,10 +63,16 @@ python -m pip install torch datasets transformers safetensors
 
 Optional: set `HF_TOKEN` for higher Hugging Face Hub rate limits and faster dataset downloads.
 
-Run from the project root:
+Run on a single GPU:
 
 ```bash
 python main.py
+```
+
+Run multi-GPU pretraining with DDP:
+
+```bash
+torchrun --nproc_per_node=8 main.py
 ```
 
 All downloaded datasets, stream caches, manifests, and tokenizer files are stored under `data/` and reused across runs.
