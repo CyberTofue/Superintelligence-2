@@ -99,7 +99,7 @@ class Config:
     grpo_medium_budget: int = 640
     grpo_high_budget: int = 1536
     grpo_max_new_tokens: int = 1024
-    grpo_temperature: float = 1.0
+    grpo_temperature: float = 0.85
     grpo_max_resample_factor: int = 8
     grpo_rollout_prompts: int = 8
     grpo_eval_interval: int = 100
