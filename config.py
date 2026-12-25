@@ -73,7 +73,7 @@ class Config:
     sft_low_max_tokens: int = 200
     sft_medium_max_tokens: int = 700
     sft_high_max_tokens: int = 2500
-    sft_openmath2_weight: float = 0.24
+    sft_openmath2_weight: float = 0.18
     sft_metamath_weight: float = 0.16
     sft_gsm8k_weight: float = 0.12
     sft_math_weight: float = 0.10
@@ -82,7 +82,7 @@ class Config:
     sft_science_weight: float = 0.03
     sft_sciq_weight: float = 0.05
     sft_arc_weight: float = 0.02
-    sft_chat_weight: float = 0.14
+    sft_chat_weight: float = 0.20
     sft_output: str = "checkpoints/sft/latest.pt"
 
     grpo_steps: int = 1500
@@ -91,7 +91,7 @@ class Config:
     grpo_lr: float = 8e-6
     grpo_min_lr: float = 8e-7
     grpo_warmup_steps: int = 75
-    grpo_kl_coef: float = 0.005
+    grpo_kl_coef: float = 0.02
     grpo_clip_eps: float = 0.2
     grpo_clip_eps_high: float = 0.28
     grpo_loss_type: str = "sapo"
