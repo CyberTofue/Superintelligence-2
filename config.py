@@ -101,6 +101,7 @@ class Config:
     grpo_max_new_tokens: int = 1024
     grpo_temperature: float = 1.0
     grpo_max_resample_factor: int = 8
+    grpo_rollout_prompts: int = 8
     grpo_eval_interval: int = 100
     grpo_eval_samples: int = 32
     grpo_gsm8k_weight: float = 0.45
