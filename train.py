@@ -96,6 +96,27 @@ def _orthogonalize(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch")
     return X.to(G.dtype)
 
 
+_ORTHO_COMPILED = None
+_ORTHO_COMPILE_FAILED = False
+
+
+def _orthogonalize_fast(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch") -> torch.Tensor:
+    global _ORTHO_COMPILED, _ORTHO_COMPILE_FAILED
+    if not G.is_cuda or _ORTHO_COMPILE_FAILED:
+        return _orthogonalize(G, steps, ortho=ortho)
+    if _ORTHO_COMPILED is None:
+        try:
+            _ORTHO_COMPILED = torch.compile(_orthogonalize, dynamic=True)
+        except Exception:
+            _ORTHO_COMPILE_FAILED = True
+            return _orthogonalize(G, steps, ortho=ortho)
+    try:
+        return _ORTHO_COMPILED(G, steps, ortho=ortho)
+    except Exception:
+        _ORTHO_COMPILE_FAILED = True
+        return _orthogonalize(G, steps, ortho=ortho)
+
+
 class Muon(optim.Optimizer):
     def __init__(self, params, lr: float = 4e-4, momentum: float = 0.95, weight_decay: float = 0.1, nesterov: bool = True, ns_steps: int = 5, cautious_wd: bool = True, ortho: str = "polar_switch", normuon: bool = True, beta2: float = 0.95):
         defaults = dict(
@@ -139,7 +160,7 @@ class Muon(optim.Optimizer):
                 buf = state["momentum_buffer"]
                 buf.mul_(momentum).add_(g)
                 update = g.add(buf, alpha=momentum) if group["nesterov"] else buf
-                update = _orthogonalize(update, group["ns_steps"], ortho=ortho)
+                update = _orthogonalize_fast(update, group["ns_steps"], ortho=ortho)
                 if normuon:
                     if "second_momentum_buffer" not in state:
                         state["second_momentum_buffer"] = torch.zeros_like(p[..., 0:1])
@@ -413,6 +434,8 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
         else:
             device = torch.device("cpu")
     if device.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
         torch.set_float32_matmul_precision("high")
     torch.manual_seed(cfg.seed + rank)
     raw_model = Model(cfg).to(device)
@@ -472,9 +495,11 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
         _set_lr(optimizers, _lr_multiplier(step, total_steps, warmup_steps, min_ratio, cooldown_fraction))
         for opt in optimizers:
             opt.zero_grad(set_to_none=True)
-        step_loss = 0.0
-        step_correct = 0
-        step_tokens = 0
+        do_log = is_main and (step == 1 or step % log_interval == 0 or step == total_steps)
+        need_acc = do_log or is_ddp
+        step_loss_t = torch.zeros((), dtype=torch.float32, device=device)
+        step_correct_t = torch.zeros((), dtype=torch.long, device=device)
+        step_tokens_t = torch.zeros((), dtype=torch.long, device=device)
         micro_done = 0
         for micro_idx in range(grad_accum):
             try:
@@ -525,9 +550,11 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
                         raise
             with torch.no_grad():
                 mask = targets != -100
-                step_loss += main_loss.item()
-                step_correct += int(((logits.argmax(dim=-1) == targets) & mask).sum().item())
-                step_tokens += int(mask.sum().item())
+                step_loss_t += main_loss.detach().float()
+                step_tokens_t += mask.sum()
+                if need_acc:
+                    step_correct_t += ((logits.detach().argmax(dim=-1) == targets) & mask).sum()
+            del logits
             micro_done += 1
         if micro_done == 0:
             break
@@ -540,18 +567,19 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
         for opt in optimizers:
             opt.step()
         if is_ddp:
-            stats = torch.tensor([step_loss / micro_done, float(step_correct), float(step_tokens)], device=device)
+            stats = torch.stack([step_loss_t / micro_done, step_correct_t.float(), step_tokens_t.float()])
             dist.all_reduce(stats, op=dist.ReduceOp.SUM)
             avg_step_loss = stats[0].item() / world
             total_step_correct = int(stats[1].item())
             total_step_tokens = int(stats[2].item())
         else:
-            avg_step_loss = step_loss / micro_done
-            total_step_correct = step_correct
-            total_step_tokens = step_tokens
+            vals = torch.stack([step_loss_t / micro_done, step_correct_t.float(), step_tokens_t.float()]).tolist()
+            avg_step_loss = float(vals[0])
+            total_step_correct = int(vals[1])
+            total_step_tokens = int(vals[2])
         tokens_seen += total_step_tokens
         window_tokens += total_step_tokens
-        if is_main and (step == 1 or step % log_interval == 0 or step == total_steps):
+        if do_log:
             now = time.time()
             elapsed = max(now - window_start, 1e-9)
             print(

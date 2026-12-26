@@ -27,8 +27,8 @@ class Config:
     weight_decay: float = 0.1
     grad_clip: float = 1.0
 
-    micro_batch_size: int = 8
-    grad_accum_steps: int = 8
+    micro_batch_size: int = 16
+    grad_accum_steps: int = 4
     lr: float = 5e-4
     min_lr: float = 5e-5
     muon_lr: float = 5e-4
@@ -45,15 +45,15 @@ class Config:
     total_tokens: int = 50_000_000_000
 
     log_interval: int = 10
-    eval_interval: int = 500
+    eval_interval: int = 1000
     eval_steps: int = 4
-    sample_interval: int = 500
+    sample_interval: int = 2000
     sample_tokens: int = 64
     sample_prompt: str = "The"
 
-    save_interval: int = 500
+    save_interval: int = 1000
     compile_model: bool = True
-    prefetch_batches: int = 8
+    prefetch_batches: int = 24
     reset_optimizer_at_phase: bool = False
     data_dir: str = "data"
     ckpt_dir: str = "checkpoints"
@@ -105,7 +105,7 @@ class Config:
     grpo_max_new_tokens: int = 1024
     grpo_temperature: float = 0.85
     grpo_max_resample_factor: int = 8
-    grpo_rollout_prompts: int = 8
+    grpo_rollout_prompts: int = 16
     grpo_eval_interval: int = 100
     grpo_eval_samples: int = 64
     grpo_gsm8k_weight: float = 0.60

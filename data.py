@@ -312,24 +312,45 @@ def _pack(documents: Iterable[tuple[str, str]], tokenizer, seq_len: int, token_b
     if token_budget <= 0:
         return
     buffer: list[int] = []
+    pending: list[str] = []
     produced = 0
     eos = tokenizer.eos_token_id
-    for _, text in documents:
-        buffer.extend(tokenizer(text, add_special_tokens=False).input_ids)
-        if eos is not None:
-            buffer.append(eos)
+    batch_docs = 32
+
+    def _flush(texts: list[str]):
+        nonlocal buffer, produced
+        encoded = tokenizer(texts, add_special_tokens=False).input_ids
+        for ids in encoded:
+            buffer.extend(ids)
+            if eos is not None:
+                buffer.append(eos)
         offset = 0
         limit = len(buffer)
+        out = []
         while limit - offset >= seq_len + 1:
             x = buffer[offset : offset + seq_len]
             y = buffer[offset + 1 : offset + seq_len + 1]
-            yield (torch.tensor(x, dtype=torch.long), torch.tensor(y, dtype=torch.long))
+            out.append((torch.tensor(x, dtype=torch.long), torch.tensor(y, dtype=torch.long)))
             produced += seq_len
             offset += seq_len
             if produced >= token_budget:
-                return
+                break
         if offset:
             buffer = buffer[offset:]
+        return out
+
+    for _, text in documents:
+        pending.append(text)
+        if len(pending) >= batch_docs:
+            pairs = _flush(pending)
+            pending.clear()
+            for pair in pairs:
+                yield pair
+            if produced >= token_budget:
+                return
+    if pending and produced < token_budget:
+        for pair in _flush(pending):
+            yield pair
 
 
 class PhaseLoader(torch.utils.data.IterableDataset):
