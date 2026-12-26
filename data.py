@@ -315,7 +315,7 @@ def _pack(documents: Iterable[tuple[str, str]], tokenizer, seq_len: int, token_b
     pending: list[str] = []
     produced = 0
     eos = tokenizer.eos_token_id
-    batch_docs = 32
+    batch_docs = 64
 
     def _flush(texts: list[str]):
         nonlocal buffer, produced

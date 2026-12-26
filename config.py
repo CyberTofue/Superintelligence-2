@@ -53,7 +53,7 @@ class Config:
 
     save_interval: int = 1000
     compile_model: bool = True
-    prefetch_batches: int = 24
+    prefetch_batches: int = 32
     reset_optimizer_at_phase: bool = False
     data_dir: str = "data"
     ckpt_dir: str = "checkpoints"
