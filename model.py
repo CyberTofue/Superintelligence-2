@@ -232,6 +232,8 @@ class BlockAttnRes(nn.Module):
     def forward(self, blocks: list[torch.Tensor], partial: torch.Tensor | None, block_inv_rms: list[torch.Tensor] | None = None) -> torch.Tensor:
         sources = blocks if partial is None else blocks + [partial]
         if len(sources) == 1:
+            if self.training and torch.is_grad_enabled():
+                return sources[0] + (self.query.sum() + self.key_norm.weight.sum()).to(dtype=sources[0].dtype) * 0.0
             return sources[0]
         dtype = sources[0].dtype
         w = (self.query.float() * self.key_norm.weight.float()).to(dtype=dtype)

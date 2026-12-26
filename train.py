@@ -484,7 +484,11 @@ def load_checkpoint(path: str, model: Model, muon: Muon, adam: optim.AdamW, devi
     if "rng_torch" in payload:
         torch.set_rng_state(payload["rng_torch"].cpu())
     if payload.get("rng_cuda") is not None and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all([s.cpu() for s in payload["rng_cuda"]])
+        cuda_states = [s.cpu() for s in payload["rng_cuda"]]
+        if len(cuda_states) == torch.cuda.device_count():
+            torch.cuda.set_rng_state_all(cuda_states)
+        elif cuda_states:
+            torch.cuda.set_rng_state(cuda_states[0])
     return int(payload["step"]), int(payload["tokens_seen"])
 
 
@@ -594,13 +598,24 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
     run_start = time.time()
     window_start = time.time()
     window_tokens = 0
+    pending_tokens_t = torch.zeros((), dtype=torch.long, device=device)
+    last_avg_loss = float("nan")
     train_model.train()
     for step in range(start_step + 1, total_steps + 1):
         _set_lr(optimizers, _lr_multiplier(step, total_steps, warmup_steps, min_ratio, cooldown_fraction))
         for opt in optimizers:
             opt.zero_grad(set_to_none=True)
-        do_log = is_main and (step == 1 or step % log_interval == 0 or step == total_steps)
-        need_acc = do_log or is_ddp
+        is_log_step = step == 1 or step == start_step + 1 or step % log_interval == 0 or step == total_steps
+        is_eval_step = tok is not None and eval_interval > 0 and (step % eval_interval == 0 or step == total_steps)
+        is_save_step = (
+            (phase_boundary > 0 and step == phase_boundary and phase_boundary < total_steps)
+            or (save_interval > 0 and step % save_interval == 0 and step != total_steps)
+            or step == total_steps
+        )
+        check_wall = max_wall_seconds > 0.0 and step < total_steps and (is_log_step or is_eval_step or is_save_step)
+        do_log = is_main and is_log_step
+        need_acc = is_log_step
+        need_sync = is_log_step or is_eval_step or is_save_step or check_wall
         step_loss_t = torch.zeros((), dtype=torch.float32, device=device)
         step_correct_t = torch.zeros((), dtype=torch.long, device=device)
         step_tokens_t = torch.zeros((), dtype=torch.long, device=device)
@@ -685,19 +700,30 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
         torch.nn.utils.clip_grad_norm_(raw_model.parameters(), cfg.grad_clip)
         for opt in optimizers:
             opt.step()
-        if is_ddp:
-            stats = torch.stack([step_loss_t / micro_done, step_correct_t.float(), step_tokens_t.float()])
-            dist.all_reduce(stats, op=dist.ReduceOp.SUM)
-            avg_step_loss = stats[0].item() / world
-            total_step_correct = int(stats[1].item())
-            total_step_tokens = int(stats[2].item())
+        pending_tokens_t += step_tokens_t
+        if need_sync:
+            if is_ddp:
+                stats = torch.stack([step_loss_t / micro_done, step_correct_t.float(), step_tokens_t.float(), pending_tokens_t.float()])
+                dist.all_reduce(stats, op=dist.ReduceOp.SUM)
+                vals = stats.tolist()
+                avg_step_loss = float(vals[0]) / world
+                total_step_correct = int(vals[1])
+                total_step_tokens = int(vals[2])
+                synced_tokens = int(vals[3])
+            else:
+                vals = torch.stack([step_loss_t / micro_done, step_correct_t.float(), step_tokens_t.float(), pending_tokens_t.float()]).tolist()
+                avg_step_loss = float(vals[0])
+                total_step_correct = int(vals[1])
+                total_step_tokens = int(vals[2])
+                synced_tokens = int(vals[3])
+            pending_tokens_t.zero_()
+            tokens_seen += synced_tokens
+            window_tokens += synced_tokens
+            last_avg_loss = avg_step_loss
         else:
-            vals = torch.stack([step_loss_t / micro_done, step_correct_t.float(), step_tokens_t.float()]).tolist()
-            avg_step_loss = float(vals[0])
-            total_step_correct = int(vals[1])
-            total_step_tokens = int(vals[2])
-        tokens_seen += total_step_tokens
-        window_tokens += total_step_tokens
+            avg_step_loss = last_avg_loss
+            total_step_correct = 0
+            total_step_tokens = 0
         if do_log:
             now = time.time()
             elapsed = max(now - window_start, 1e-9)
@@ -705,7 +731,8 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
                 f"step {step}/{total_steps} | tokens {tokens_seen}/{cfg.total_tokens} | "
                 f"loss {avg_step_loss:.4f} | acc {total_step_correct / max(1, total_step_tokens):.4f} | "
                 f"lr {adam.param_groups[0]['lr']:.2e} | muon_lr {muon.param_groups[0]['lr']:.2e} | "
-                f"{window_tokens / elapsed:.0f} tok/s"
+                f"{window_tokens / elapsed:.0f} tok/s",
+                flush=True,
             )
             window_start = now
             window_tokens = 0
@@ -749,7 +776,7 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
             save_status(cfg, "pretrain", complete=True, step=step, metric_name=metric_name, latest_metric=latest_metric, best_metric=best_metric)
         if is_ddp and (step == total_steps or (eval_interval > 0 and step % eval_interval == 0)):
             dist.barrier()
-        if max_wall_seconds > 0.0 and step < total_steps:
+        if check_wall:
             stop_now = is_main and (time.time() - run_start) >= max_wall_seconds
             if is_ddp:
                 flag = torch.tensor([1 if stop_now else 0], dtype=torch.int32, device=device)
@@ -760,7 +787,7 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
                     metrics = step_metrics or {metric_name or "train_loss": latest_metric if latest_metric is not None else avg_step_loss}
                     save_checkpoint(latest_path, step, tokens_seen, raw_model, muon, adam, cfg, stage="pretrain", complete=False, metrics=metrics)
                     save_status(cfg, "pretrain", complete=False, step=step, metric_name=metric_name, latest_metric=latest_metric, best_metric=best_metric)
-                    print(f"[train] reached MAX_WALL_SECONDS ({max_wall_seconds:.0f}s) at step {step}, saved latest.pt cleanly")
+                    print(f"[train] reached MAX_WALL_SECONDS ({max_wall_seconds:.0f}s) at step {step}, saved latest.pt cleanly", flush=True)
                 if is_ddp:
                     dist.barrier()
                 break

@@ -170,7 +170,7 @@ def _source_files(source: Source, data_dir: str) -> tuple[list[str], str]:
     detected_builder = source.builder or getattr(builder, "name", None)
     if detected_builder not in ("parquet", "json", "arrow", "csv", "text"):
         detected_builder = "parquet" if files[0].split("?")[0].endswith(".parquet") else "json"
-    tmp_path = f"{manifest_path}.tmp"
+    tmp_path = f"{manifest_path}.{os.getpid()}.tmp"
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(
             {
@@ -196,7 +196,8 @@ def _shuffle_stream(ds, *, seed: int, buffer_size: int):
 
 def stream_source(source: Source, *, seed: int = 0, buffer_size: int = 1000, data_dir: str = "data") -> Iterator[dict]:
     files, builder = _source_files(source, data_dir)
-    cache_dir = os.path.join(data_dir, "cache")
+    rank_tag = os.environ.get("RANK", "")
+    cache_dir = os.path.join(data_dir, f"cache_r{rank_tag}" if rank_tag else "cache")
     os.makedirs(cache_dir, exist_ok=True)
     wrapped = [
         "blockcache://::" + path if path.startswith(("hf://", "http://", "https://")) else path
