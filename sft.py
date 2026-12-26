@@ -1048,7 +1048,11 @@ def train_sft(cfg: Config, tok, device: torch.device | None = None, checkpoint: 
                 if "rng_torch" in ckpt:
                     torch.set_rng_state(ckpt["rng_torch"].cpu())
                 if ckpt.get("rng_cuda") is not None and torch.cuda.is_available():
-                    torch.cuda.set_rng_state_all([s.cpu() for s in ckpt["rng_cuda"]])
+                    cuda_states = [s.cpu() for s in ckpt["rng_cuda"]]
+                    if len(cuda_states) == torch.cuda.device_count():
+                        torch.cuda.set_rng_state_all(cuda_states)
+                    elif cuda_states:
+                        torch.cuda.set_rng_state(cuda_states[0])
         else:
             load_model_checkpoint(checkpoint, model, device)
     start_tokens = tokens_seen
