@@ -1,4 +1,5 @@
 from __future__ import annotations
+import gzip
 import itertools
 import json
 import os
@@ -8,6 +9,8 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Iterable, Iterator
+import fsspec
+import numpy as np
 import torch
 from datasets import load_dataset, load_dataset_builder
 from datasets.exceptions import DatasetNotFoundError
@@ -36,14 +39,7 @@ class Source:
 
 SOURCES: dict[str, Source] = {
     "fineweb_edu": Source("fineweb_edu", "HuggingFaceFW/fineweb-edu", "sample-100BT", "train", ("text",)),
-    "stackv2_edu": Source(
-        "stackv2_edu",
-        "common-pile/stackv2_edu_filtered",
-        None,
-        "train",
-        ("text",),
-        exclude_files=("stack-edu-0026.json.gz",),
-    ),
+    "stackv2_edu": Source("stackv2_edu", "common-pile/stackv2_edu_filtered", None, "train", ("text",)),
     "openwebmath": Source("openwebmath", "open-web-math/open-web-math", None, "train", ("text",)),
     "code_reasoning": Source("code_reasoning", "nvidia/OpenCodeReasoning", "split_0", "split_0", ("input", "output")),
     "arxiv": Source("arxiv", "hf://datasets/common-pile/arxiv_papers_filtered/arxiv-papers-*.json.gz", None, "train", ("text",), builder="json"),
@@ -201,8 +197,41 @@ def _shuffle_stream(ds, *, seed: int, buffer_size: int):
         return ds.shuffle(seed=seed, buffer_size=buffer_size)
 
 
+def _stream_jsonl_gz(files: list[str], *, seed: int = 0, buffer_size: int = 256) -> Iterator[dict]:
+    rng = random.Random(seed)
+    order = list(files)
+    rng.shuffle(order)
+    buf: list[dict] = []
+    for path in order:
+        try:
+            with fsspec.open(path, "rb") as raw:
+                with gzip.GzipFile(fileobj=raw, mode="rb") as gz:
+                    for line in gz:
+                        if not line:
+                            continue
+                        try:
+                            obj = json.loads(line)
+                        except Exception:
+                            continue
+                        if not isinstance(obj, dict):
+                            continue
+                        if len(buf) < buffer_size:
+                            buf.append(obj)
+                        else:
+                            idx = rng.randrange(buffer_size)
+                            yield buf[idx]
+                            buf[idx] = obj
+        except Exception:
+            continue
+    rng.shuffle(buf)
+    yield from buf
+
+
 def stream_source(source: Source, *, seed: int = 0, buffer_size: int = 1000, data_dir: str = "data") -> Iterator[dict]:
     files, builder = _source_files(source, data_dir)
+    if builder == "json" and files and all(f.split("?")[0].endswith(".json.gz") for f in files):
+        yield from _stream_jsonl_gz(files, seed=seed, buffer_size=min(buffer_size, 256))
+        return
     rank_tag = os.environ.get("RANK", "")
     cache_dir = os.path.join(data_dir, f"cache_r{rank_tag}" if rank_tag else "cache")
     os.makedirs(cache_dir, exist_ok=True)
@@ -454,7 +483,48 @@ class _PrefetchLoader:
             stop.set()
 
 
+class ShardLoader(torch.utils.data.IterableDataset):
+    def __init__(self, cfg, shard_dir: str, seed_offset: int = 0):
+        self.cfg = cfg
+        self.shard_dir = shard_dir
+        self.seed_offset = int(seed_offset)
+
+    def __iter__(self):
+        p1_seq = int(getattr(self.cfg, "phase1_seq_len", 0) or self.cfg.max_seq_len)
+        if p1_seq <= 0 or p1_seq > self.cfg.max_seq_len or self.cfg.max_seq_len % p1_seq != 0:
+            p1_seq = self.cfg.max_seq_len
+        bs = self.cfg.micro_batch_size * (self.cfg.max_seq_len // p1_seq)
+        rank = int(os.environ.get("RANK", "0"))
+        world = max(1, int(os.environ.get("WORLD_SIZE", "1")))
+        all_files = sorted(
+            os.path.join(self.shard_dir, f)
+            for f in os.listdir(self.shard_dir)
+            if f.endswith(".bin")
+        )
+        my_files = [f for i, f in enumerate(all_files) if i % world == rank]
+        if not my_files:
+            my_files = all_files
+        rng = random.Random(self.cfg.seed + self.seed_offset)
+        rng.shuffle(my_files)
+        stride = bs * p1_seq
+        for path in my_files:
+            arr = np.memmap(path, dtype=np.uint16, mode="r")
+            n_batches = (len(arr) - 1) // stride
+            if n_batches <= 0:
+                continue
+            for b in range(n_batches):
+                off = b * stride
+                raw = np.asarray(arr[off : off + stride + 1], dtype=np.int64)
+                x = torch.from_numpy(raw[:-1].reshape(bs, p1_seq))
+                y = torch.from_numpy(raw[1:].reshape(bs, p1_seq))
+                yield x, y
+
+
 def build_loader(cfg, tokenizer, start_tokens: int = 0, seed_offset: int = 0):
+    shard_dir = os.environ.get("TOKEN_SHARD_DIR", "").strip()
+    if shard_dir and os.path.isdir(shard_dir):
+        dataset = ShardLoader(cfg, shard_dir, seed_offset=seed_offset)
+        return _PrefetchLoader(dataset, prefetch=8, pin_memory=torch.cuda.is_available())
     dataset = PhaseLoader(cfg, tokenizer, start_tokens=start_tokens, seed_offset=seed_offset)
     prefetch = int(getattr(cfg, "prefetch_batches", 8))
     if prefetch > 0:
