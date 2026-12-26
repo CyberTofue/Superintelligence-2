@@ -108,10 +108,10 @@ class Config:
     grpo_rollout_prompts: int = 16
     grpo_eval_interval: int = 100
     grpo_eval_samples: int = 64
-    grpo_gsm8k_weight: float = 0.60
+    grpo_gsm8k_weight: float = 0.55
     grpo_math_weight: float = 0.30
-    grpo_openmath_weight: float = 0.10
-    grpo_arc_weight: float = 0.0
+    grpo_openmath_weight: float = 0.05
+    grpo_arc_weight: float = 0.10
     grpo_save_interval: int = 100
     grpo_output: str = "checkpoints/grpo/latest.pt"
 
