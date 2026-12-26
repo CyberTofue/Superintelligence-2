@@ -391,67 +391,255 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
         ("Hi!", "Hi! What can I help you with today?"),
         ("hello", "Hello! How can I help?"),
         ("hey", "Hey! What would you like to work on?"),
+        ("hey there", "Hey! What are we tackling today?"),
+        ("good morning", "Good morning! How can I help?"),
+        ("good evening", "Good evening! What can I do for you?"),
+        ("yo", "Hey! What's up?"),
+        ("how are you?", "Doing great, thanks! What can I help you with?"),
+        ("how's it going", "Going well! What would you like to talk about or solve?"),
         ("thanks", "You're welcome! Let me know if you need anything else."),
+        ("thank you so much", "Happy to help! Anything else on your mind?"),
+        ("appreciate it", "Anytime! Just ask if something else comes up."),
+        ("ok cool", "Sounds good! Let me know whenever you want to continue."),
+    ]
+    greet_thinks = [
+        "Simple greeting; reply naturally and keep it short.",
+        "The user is saying hello, so a brief friendly response fits best.",
+        "Quick casual opener, no heavy reasoning needed.",
+        "Just acknowledge warmly and ask how I can help.",
     ]
     identities = [
         ("what is your name", "I'm Superintelligence 2."),
         ("What is your name?", "My name is Superintelligence 2."),
         ("who are you", "I'm Superintelligence 2, a 151.6M-parameter reasoning model."),
-        ("what model are you", "Superintelligence 2 (151.6M parameters)."),
+        ("what model are you", "I'm Superintelligence 2 (151.6M parameters)."),
+        ("introduce yourself", "Hi, I'm Superintelligence 2, a compact reasoning and chat model."),
+        ("which AI am I talking to?", "You're chatting with Superintelligence 2."),
+        ("tell me your name", "Superintelligence 2."),
+        ("are you GPT or Claude?", "Neither, I'm Superintelligence 2, an open 151.6M-parameter reasoning model."),
+        ("what are you called?", "I'm called Superintelligence 2."),
+        ("who made you or what are you?", "I'm Superintelligence 2, a small reasoning language model."),
     ]
+    id_thinks = [
+        "Direct identity question, answer clearly as Superintelligence 2.",
+        "They want to know which model I am. Keep it accurate and direct.",
+        "Asking who I am, so state my name cleanly.",
+        "Short self-introduction as Superintelligence 2.",
+    ]
+    names_pool = ["Maya", "Liam", "Noah", "Elena", "Sam", "Priya", "Omar", "Chloe", "Lucas", "Zoe"]
+    items_pool = ["apples", "books", "notebooks", "marbles", "stickers", "pencils", "tickets", "coins"]
+
+    def _wrap_reply(thought: str, answer: str) -> str:
+        if thought and rng.random() < 0.72:
+            return f"<think>\n{thought}\n</think>\n\n{answer}"
+        return answer
+
     while True:
-        kind = rng.choices(["greet", "identity", "power_chain", "percent", "rate", "linear"], weights=[0.06, 0.04, 0.30, 0.22, 0.19, 0.19], k=1)[0]
+        kind = rng.choices(
+            ["greet", "identity", "arith_chain", "percent", "rate", "linear", "ratio", "time_math", "logic_order"],
+            weights=[0.06, 0.05, 0.24, 0.14, 0.12, 0.12, 0.09, 0.09, 0.09],
+            k=1,
+        )[0]
         if kind == "greet":
             q, a = rng.choice(greetings)
-            yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "", ""
+            thought = rng.choice(greet_thinks) if rng.random() < 0.45 else ""
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": _wrap_reply(thought, a)}], "", ""
         elif kind == "identity":
             q, a = rng.choice(identities)
-            if rng.random() < 0.5:
-                gq, ga = rng.choice(greetings[:4])
-                yield [{"role": "user", "content": gq}, {"role": "assistant", "content": ga}, {"role": "user", "content": q}, {"role": "assistant", "content": a}], "", ""
+            thought = rng.choice(id_thinks) if rng.random() < 0.45 else ""
+            if rng.random() < 0.45:
+                gq, ga = rng.choice(greetings[:8])
+                yield [
+                    {"role": "user", "content": gq},
+                    {"role": "assistant", "content": ga},
+                    {"role": "user", "content": q},
+                    {"role": "assistant", "content": _wrap_reply(thought, a)},
+                ], "", ""
             else:
-                yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "", ""
-        elif kind == "power_chain":
-            n = rng.randint(2, 20)
-            exp = rng.choice([2, 2, 3])
-            val = n ** exp
-            word = "squared" if exp == 2 else "cubed"
-            q1 = rng.choice([f"what does {n} {word} equal", f"What is {n} {word}?", f"What is {n}^{exp}?"])
-            r1 = f"{n} {word} is {n} * {n} = {val}." if exp == 2 else f"{n} cubed is {n} * {n} * {n} = {val}."
-            add_v = rng.randint(2, 30)
-            q2 = rng.choice([f"now add {add_v}", f"add {add_v} to that"])
-            r2 = f"Starting from {val}, adding {add_v} gives {val} + {add_v} = {val + add_v}."
-            prefix = []
-            if rng.random() < 0.4:
+                yield [{"role": "user", "content": q}, {"role": "assistant", "content": _wrap_reply(thought, a)}], "", ""
+        elif kind == "arith_chain":
+            op1 = rng.choice(["add", "sub", "mul", "pow"])
+            if op1 == "pow":
+                n = rng.randint(2, 18)
+                exp = rng.choice([2, 2, 3])
+                val1 = n ** exp
+                word = "squared" if exp == 2 else "cubed"
+                q1 = rng.choice([f"What is {n} {word}?", f"what does {n}^{exp} equal", f"compute {n} {word}"])
+                r1 = rng.choice([
+                    f"Multiply {n} by itself: {n}^{exp} = {val1}.",
+                    f"{n} {word} equals {val1}.",
+                    f"Evaluating {n}^{exp} gives {val1}.",
+                ])
+            elif op1 == "add":
+                a, b = rng.randint(3, 95), rng.randint(3, 95)
+                val1 = a + b
+                q1 = rng.choice([f"what is {a} + {b}", f"Add {a} and {b}.", f"How much is {a} plus {b}?"])
+                r1 = rng.choice([f"{a} + {b} = {val1}.", f"Adding {a} and {b} gives {val1}.", f"Sum: {a} + {b} = {val1}."])
+            elif op1 == "sub":
+                b = rng.randint(4, 60)
+                a = b + rng.randint(5, 90)
+                val1 = a - b
+                q1 = rng.choice([f"what is {a} - {b}", f"Subtract {b} from {a}.", f"What do you get if you take {b} away from {a}?"])
+                r1 = rng.choice([f"{a} minus {b} is {val1}.", f"Take {b} away from {a}: {a} - {b} = {val1}."])
+            else:
+                a, b = rng.randint(3, 19), rng.randint(3, 15)
+                val1 = a * b
+                q1 = rng.choice([f"what is {a} * {b}", f"Multiply {a} by {b}.", f"What is {a} times {b}?"])
+                r1 = rng.choice([f"{a} times {b} equals {val1}.", f"Compute {a} * {b} = {val1}."])
+            msgs = []
+            if rng.random() < 0.25:
                 iq, ia = rng.choice(identities)
-                prefix = [{"role": "user", "content": iq}, {"role": "assistant", "content": ia}]
-            if rng.random() < 0.5:
-                yield prefix + [{"role": "user", "content": q1}, {"role": "assistant", "content": f"<think>\n{r1}\n</think>\n\n{val}"}], "", ""
-            else:
-                yield prefix + [{"role": "user", "content": q1}, {"role": "assistant", "content": str(val)}, {"role": "user", "content": q2}, {"role": "assistant", "content": f"<think>\n{r2}\n</think>\n\n{val + add_v}"}], "", ""
+                msgs.extend([{"role": "user", "content": iq}, {"role": "assistant", "content": ia}])
+            turns = rng.choice([1, 2, 2, 3])
+            if turns == 1:
+                msgs.extend([{"role": "user", "content": q1}, {"role": "assistant", "content": f"<think>\n{r1}\n</think>\n\n{val1}"}])
+                yield msgs, "", ""
+                continue
+            msgs.extend([{"role": "user", "content": q1}, {"role": "assistant", "content": str(val1)}])
+            cur = val1
+            for t_idx in range(turns - 1):
+                op2 = rng.choice(["add", "sub", "mul", "double", "half"] if cur % 2 == 0 else ["add", "sub", "mul", "double"])
+                if op2 == "add":
+                    k = rng.randint(2, 45)
+                    nxt = cur + k
+                    q2 = rng.choice([f"now add {k}", f"add {k} to that", f"plus {k}?"])
+                    r2 = rng.choice([
+                        f"Previous result is {cur}. {cur} + {k} = {nxt}.",
+                        f"Taking {cur} and adding {k} yields {nxt}.",
+                        f"Add {k} to {cur}: {nxt}.",
+                    ])
+                elif op2 == "sub":
+                    k = rng.randint(1, max(2, min(40, cur - 1)))
+                    nxt = cur - k
+                    q2 = rng.choice([f"subtract {k} from that", f"now take away {k}", f"minus {k}?"])
+                    r2 = rng.choice([
+                        f"Starting with {cur}, subtracting {k} leaves {nxt}.",
+                        f"{cur} - {k} = {nxt}.",
+                    ])
+                elif op2 == "mul":
+                    k = rng.randint(2, 9)
+                    nxt = cur * k
+                    q2 = rng.choice([f"multiply that by {k}", f"now times {k}", f"what is that multiplied by {k}?"])
+                    r2 = rng.choice([
+                        f"Take the previous answer {cur} and multiply by {k}: {cur} * {k} = {nxt}.",
+                        f"{cur} * {k} = {nxt}.",
+                    ])
+                elif op2 == "double":
+                    nxt = cur * 2
+                    q2 = rng.choice(["now double it", "double that number", "multiply that by 2"])
+                    r2 = rng.choice([f"Doubling {cur} gives 2 * {cur} = {nxt}.", f"Twice {cur} is {nxt}."])
+                else:
+                    nxt = cur // 2
+                    q2 = rng.choice(["now cut it in half", "divide that by 2", "what is half of that?"])
+                    r2 = rng.choice([f"Half of {cur} is {cur} / 2 = {nxt}.", f"Dividing {cur} by 2 yields {nxt}."])
+                if t_idx < turns - 2:
+                    msgs.extend([{"role": "user", "content": q2}, {"role": "assistant", "content": str(nxt)}])
+                else:
+                    msgs.extend([{"role": "user", "content": q2}, {"role": "assistant", "content": f"<think>\n{r2}\n</think>\n\n{nxt}"}])
+                cur = nxt
+            yield msgs, "", ""
         elif kind == "percent":
-            pct = rng.choice([5, 10, 15, 20, 25, 30, 40, 50, 75])
-            base = rng.choice([40, 60, 80, 100, 120, 160, 200, 240, 300, 400, 500])
-            ans = (pct * base) // 100
-            q = f"What is {pct}% of {base}?"
-            r = f"{pct}% of {base} is ({pct} / 100) * {base} = {ans}."
+            pct = rng.choice([5, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 75, 80])
+            base = rng.choice([40, 50, 60, 80, 100, 120, 150, 160, 200, 240, 250, 300, 400, 500, 600])
+            val = pct * base / 100
+            ans = str(int(val)) if val == int(val) else f"{val:g}"
+            q = rng.choice([
+                f"What is {pct}% of {base}?",
+                f"Find {pct} percent of {base}.",
+                f"If an item costs ${base} and has a {pct}% discount, how much do you save?",
+            ])
+            r = rng.choice([
+                f"Convert {pct}% to {pct / 100:g}, then multiply by {base}: {pct / 100:g} * {base} = {ans}.",
+                f"1% of {base} is {base / 100:g}, so {pct}% is {pct} * {base / 100:g} = {ans}.",
+                f"Compute ({pct} * {base}) / 100 = {pct * base} / 100 = {ans}.",
+            ])
             yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{ans}"}], "", ""
         elif kind == "rate":
-            speed = rng.choice([30, 40, 50, 60, 70, 80, 90, 100])
-            hours = rng.choice([1.5, 2, 2.5, 3, 3.5, 4])
+            speed = rng.choice([25, 30, 40, 45, 50, 60, 65, 70, 80, 90, 100])
+            hours = rng.choice([1.5, 2, 2.5, 3, 3.5, 4, 5])
             dist = speed * hours
             dist_s = str(int(dist)) if dist == int(dist) else f"{dist:g}"
-            q = f"A train travels at {speed} miles per hour for {hours} hours. How many miles does it travel?"
-            r = f"Distance is speed times time: {speed} * {hours} = {dist_s} miles."
-            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{dist_s} miles"}], "", ""
-        else:
+            vehicle = rng.choice(["train", "car", "bus", "cyclist", "ferry"])
+            unit = rng.choice(["miles", "kilometers"])
+            q = rng.choice([
+                f"A {vehicle} travels at {speed} {unit} per hour for {hours} hours. How far does it go?",
+                f"Moving steadily at {speed} {unit}/h, how many {unit} does a {vehicle} cover in {hours} hours?",
+            ])
+            r = rng.choice([
+                f"Use distance = rate * time: {speed} * {hours} = {dist_s} {unit}.",
+                f"Each hour covers {speed} {unit}, so in {hours} hours that is {speed} * {hours} = {dist_s} {unit}.",
+            ])
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{dist_s} {unit}"}], "", ""
+        elif kind == "linear":
             a = rng.randint(2, 12)
-            x = rng.randint(1, 20)
-            b = rng.randint(1, 30)
-            c = a * x + b
-            q = f"Solve for x: {a}x + {b} = {c}"
-            r = f"Subtract {b}: {a}x = {c - b}. Divide by {a}: x = {x}."
+            x = rng.randint(1, 25)
+            b = rng.randint(1, 35)
+            if rng.random() < 0.5:
+                c = a * x + b
+                q = rng.choice([f"Solve for x: {a}x + {b} = {c}", f"Find x if {a}x + {b} = {c}."])
+                r = rng.choice([
+                    f"Isolate {a}x by subtracting {b} from both sides: {a}x = {c - b}. Divide by {a}: x = {x}.",
+                    f"{a}x = {c} - {b} = {c - b}, therefore x = {c - b} / {a} = {x}.",
+                ])
+            else:
+                c = a * x - b
+                q = rng.choice([f"Solve for x: {a}x - {b} = {c}", f"What value of x satisfies {a}x - {b} = {c}?"])
+                r = rng.choice([
+                    f"Add {b} to both sides: {a}x = {c + b}. Then divide by {a} to get x = {x}.",
+                    f"{a}x = {c} + {b} = {c + b}, so x = {x}.",
+                ])
             yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\nx = {x}"}], "", ""
+        elif kind == "ratio":
+            p1, p2 = rng.sample(names_pool, 2)
+            item = rng.choice(items_pool)
+            mult = rng.randint(2, 5)
+            small = rng.randint(3, 18)
+            big = small * mult
+            total = small + big
+            q = f"{p1} has {mult} times as many {item} as {p2}. Together they have {total} {item}. How many does {p1} have?"
+            r = rng.choice([
+                f"Let {p2} have x {item}. Then {p1} has {mult}x, so {mult + 1}x = {total}. Thus x = {small} and {p1} has {mult} * {small} = {big}.",
+                f"The ratio is {mult}:1, making {mult + 1} equal parts. One part is {total} / {mult + 1} = {small}, so {p1} has {mult} * {small} = {big}.",
+            ])
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{p1} has {big} {item}."}], "", ""
+        elif kind == "time_math":
+            start_h = rng.randint(7, 17)
+            start_m = rng.choice([0, 15, 20, 30, 40, 45])
+            add_h = rng.randint(1, 4)
+            add_m = rng.choice([15, 25, 30, 35, 45, 50])
+            tot_m = start_h * 60 + start_m + add_h * 60 + add_m
+            end_h = (tot_m // 60) % 24
+            end_m = tot_m % 60
+            s_str = f"{start_h:02d}:{start_m:02d}"
+            e_str = f"{end_h:02d}:{end_m:02d}"
+            q = f"A meeting starts at {s_str} and lasts {add_h} hours and {add_m} minutes. What time does it end?"
+            r = rng.choice([
+                f"Add {add_h} hours to {s_str} to reach {(start_h + add_h) % 24:02d}:{start_m:02d}, then add {add_m} minutes -> {e_str}.",
+                f"Total minutes: {start_m} + {add_m} = {start_m + add_m}, carrying {(start_m + add_m) // 60} hour(s). Result: {e_str}.",
+            ])
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{e_str}"}], "", ""
+        else:
+            p1, p2, p3 = rng.sample(names_pool, 3)
+            trait_hi, trait_lo = rng.choice([
+                ("taller", "shortest"),
+                ("older", "youngest"),
+                ("faster", "slowest"),
+                ("heavier", "lightest"),
+            ])
+            ask_hi = rng.random() < 0.5
+            order_prompt = rng.choice([
+                f"{p1} is {trait_hi} than {p2}, and {p2} is {trait_hi} than {p3}.",
+                f"{p2} is {trait_hi} than {p3}, while {p1} is {trait_hi} than {p2}.",
+            ])
+            if ask_hi:
+                q = f"{order_prompt} Who is the {trait_hi.replace('er', 'est')}?"
+                ans = p1
+                r = f"Ordering from most to least: {p1} > {p2} > {p3}. So {p1} is at the top."
+            else:
+                q = f"{order_prompt} Who is the {trait_lo}?"
+                ans = p3
+                r = f"From the comparisons, {p1} > {p2} > {p3}, making {p3} the {trait_lo}."
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{ans}"}], "", ""
 
 
 def _chat_sft_stream(cfg: Config, seed_offset: int = 0):
@@ -461,8 +649,8 @@ def _chat_sft_stream(cfg: Config, seed_offset: int = 0):
         ("smoltalk2_everyday", 0.20, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_EVERYDAY_SOURCE, cfg, seed_offset + 67)),
         ("smoltalk2_systemchats", 0.10, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_SYSTEMCHATS_SOURCE, cfg, seed_offset + 101)),
         ("smoltalk2_openhermes", 0.12, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_OPENHERMES_SOURCE, cfg, seed_offset + 127)),
-        ("smoltalk2_mt_if_think", 0.16, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_MT_IF_THINK_SOURCE, cfg, seed_offset + 149)),
-        ("procedural_chat_math", 0.04, lambda: _procedural_chat_sft_stream(cfg, seed_offset + 181)),
+        ("smoltalk2_mt_if_think", 0.17, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_MT_IF_THINK_SOURCE, cfg, seed_offset + 149)),
+        ("procedural_chat_math", 0.06, lambda: _procedural_chat_sft_stream(cfg, seed_offset + 181)),
     ]
     rng = random.Random(cfg.seed + seed_offset + 409)
     iters: list = [None] * len(subsources)
@@ -691,12 +879,24 @@ def _sft_batches(cfg: Config, tok, seed_offset: int = 0):
     sort_pool_size = max(cfg.micro_batch_size, cfg.micro_batch_size * 16)
     pool: list[tuple[list[int], list[int]]] = []
     recent_math: list[tuple[str, str]] = []
+    recent_chat: list[tuple[str, str]] = []
     for question, reasoning, final_body in _sft_example_stream(cfg, seed_offset=seed_offset):
         if isinstance(question, list):
+            if len(question) >= 2 and question[0]["role"] == "user" and question[1]["role"] == "assistant":
+                u0 = question[0]["content"].strip()
+                _, a0 = _split_think_and_answer(question[1]["content"])
+                if 2 <= len(u0) < 260 and 2 <= len(a0) < 400:
+                    recent_chat.append((u0, a0))
+                    if len(recent_chat) > 64:
+                        recent_chat.pop(0)
             trimmed = list(question)
-            if recent_math and trimmed and trimmed[0]["role"] == "user" and rng.random() < 0.20:
+            if recent_math and trimmed and trimmed[0]["role"] == "user" and rng.random() < 0.30:
                 mq, ma = rng.choice(recent_math)
                 trimmed = [{"role": "user", "content": mq}, {"role": "assistant", "content": ma}] + trimmed
+            elif len(recent_chat) >= 2 and trimmed and trimmed[0]["role"] == "user" and rng.random() < 0.15:
+                cq, ca = rng.choice(recent_chat)
+                if cq != trimmed[0]["content"].strip():
+                    trimmed = [{"role": "user", "content": cq}, {"role": "assistant", "content": ca}] + trimmed
             ids, labels = [], []
             while trimmed:
                 effort = _classify_messages_effort(trimmed, tok, cfg)
@@ -722,7 +922,17 @@ def _sft_batches(cfg: Config, tok, seed_offset: int = 0):
                 if effort is None:
                     continue
             reply = _build_effort_reply(reasoning, final_body, effort)
-            ids, labels = format_sft_example(question, reply, tok, cfg.max_seq_len, effort=effort)
+            if recent_chat and rng.random() < 0.15:
+                cq, ca = rng.choice(recent_chat)
+                stitched = [
+                    {"role": "user", "content": cq},
+                    {"role": "assistant", "content": ca},
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": reply},
+                ]
+                ids, labels = format_sft_messages(stitched, tok, cfg.max_seq_len, effort=effort)
+            else:
+                ids, labels = format_sft_example(question, reply, tok, cfg.max_seq_len, effort=effort)
             if len(ids) < 2 or len(ids) >= cfg.max_seq_len or not any(label != -100 for label in labels[1:]):
                 continue
         pool.append((ids, labels))
