@@ -36,7 +36,14 @@ class Source:
 
 SOURCES: dict[str, Source] = {
     "fineweb_edu": Source("fineweb_edu", "HuggingFaceFW/fineweb-edu", "sample-100BT", "train", ("text",)),
-    "stackv2_edu": Source("stackv2_edu", "common-pile/stackv2_edu_filtered", None, "train", ("text",)),
+    "stackv2_edu": Source(
+        "stackv2_edu",
+        "common-pile/stackv2_edu_filtered",
+        None,
+        "train",
+        ("text",),
+        exclude_files=("stack-edu-0026.json.gz",),
+    ),
     "openwebmath": Source("openwebmath", "open-web-math/open-web-math", None, "train", ("text",)),
     "code_reasoning": Source("code_reasoning", "nvidia/OpenCodeReasoning", "split_0", "split_0", ("input", "output")),
     "arxiv": Source("arxiv", "hf://datasets/common-pile/arxiv_papers_filtered/arxiv-papers-*.json.gz", None, "train", ("text",), builder="json"),
