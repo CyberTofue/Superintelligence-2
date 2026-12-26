@@ -241,7 +241,7 @@ class BlockAttnRes(nn.Module):
             if block_inv_rms is not None and idx < len(block_inv_rms):
                 inv_rms = block_inv_rms[idx]
             else:
-                inv_rms = torch.rsqrt(s.float().pow(2).mean(-1) + eps)
+                inv_rms = torch.rsqrt((s * s).mean(dim=-1, dtype=torch.float32) + eps)
             logits_list.append(torch.matmul(s, w).float() * inv_rms)
         alpha = torch.stack(logits_list, dim=-1).softmax(dim=-1).to(dtype=dtype)
         out = alpha[..., 0:1] * sources[0]
@@ -436,7 +436,7 @@ class Model(nn.Module):
             block_size = max(1, math.ceil(self.cfg.n_layers / self.attn_res_blocks))
             ar_eps = self.final_attn_res.key_norm.eps
             blocks = [x]
-            block_inv_rms = [torch.rsqrt(x.float().pow(2).mean(-1) + ar_eps)]
+            block_inv_rms = [torch.rsqrt((x * x).mean(dim=-1, dtype=torch.float32) + ar_eps)]
             partial = None
             for i, layer in enumerate(self.layers):
                 rope = self.rope_local if layer.local else self.rope_global
@@ -461,7 +461,7 @@ class Model(nn.Module):
                     present_key_values.append(present_kv)
                 if (i + 1) % block_size == 0 and (i + 1) < self.cfg.n_layers:
                     blocks.append(partial)
-                    block_inv_rms.append(torch.rsqrt(partial.float().pow(2).mean(-1) + ar_eps))
+                    block_inv_rms.append(torch.rsqrt((partial * partial).mean(dim=-1, dtype=torch.float32) + ar_eps))
                     partial = None
             x = self.final_attn_res(blocks, partial, block_inv_rms=block_inv_rms)
         else:

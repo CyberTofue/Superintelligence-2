@@ -101,25 +101,69 @@ def _orthogonalize(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch")
     return X.to(G.dtype)
 
 
+def _orthogonalize_batched(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch") -> torch.Tensor:
+    X = G.float()
+    norm = X.flatten(1).norm(dim=1).view(-1, 1, 1)
+    if ortho == "polar_switch":
+        X = (X / (norm + 1e-7)).to(torch.float16 if G.is_cuda else torch.float32)
+        transposed = X.size(1) > X.size(2)
+        if transposed:
+            X = X.transpose(1, 2)
+        eye = torch.eye(X.size(1), device=X.device, dtype=X.dtype).unsqueeze(0)
+        work = [None, None]
+        for circuit in _POLAR_SWITCH_PS2_55:
+            work[0] = torch.bmm(X, X.transpose(1, 2))
+            for dst, src, add, alpha, beta, diag in circuit:
+                B = torch.baddbmm(work[add], work[src], work[src], beta=beta, alpha=alpha)
+                if diag != 0.0:
+                    B = B + diag * eye
+                work[dst] = B
+            X = torch.bmm(work[circuit[-1][0]], X)
+        if transposed:
+            X = X.transpose(1, 2)
+        return X.to(G.dtype)
+    polar_express = ortho == "polar_express"
+    scale = (norm * 1.01 + 1e-7) if polar_express else (norm + 1e-7)
+    X = (X / scale).to(torch.bfloat16 if G.is_cuda else torch.float32)
+    transposed = X.size(1) > X.size(2)
+    if transposed:
+        X = X.transpose(1, 2)
+    if polar_express:
+        for i in range(steps):
+            a, b, c = _POLAR_EXPRESS_COEFFS[min(i, len(_POLAR_EXPRESS_COEFFS) - 1)]
+            A = torch.bmm(X, X.transpose(1, 2))
+            B = b * A + c * torch.bmm(A, A)
+            X = a * X + torch.bmm(B, X)
+    else:
+        a, b, c = 3.4445, -4.7750, 2.0315
+        for _ in range(steps):
+            A = torch.bmm(X, X.transpose(1, 2))
+            B = b * A + c * torch.bmm(A, A)
+            X = a * X + torch.bmm(B, X)
+    if transposed:
+        X = X.transpose(1, 2)
+    return X.to(G.dtype)
+
+
 _ORTHO_COMPILED = None
 _ORTHO_COMPILE_FAILED = False
 
 
-def _orthogonalize_fast(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch") -> torch.Tensor:
+def _orthogonalize_batched_fast(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch") -> torch.Tensor:
     global _ORTHO_COMPILED, _ORTHO_COMPILE_FAILED
     if not G.is_cuda or _ORTHO_COMPILE_FAILED:
-        return _orthogonalize(G, steps, ortho=ortho)
+        return _orthogonalize_batched(G, steps, ortho=ortho)
     if _ORTHO_COMPILED is None:
         try:
-            _ORTHO_COMPILED = torch.compile(_orthogonalize, dynamic=True)
+            _ORTHO_COMPILED = torch.compile(_orthogonalize_batched, dynamic=True)
         except Exception:
             _ORTHO_COMPILE_FAILED = True
-            return _orthogonalize(G, steps, ortho=ortho)
+            return _orthogonalize_batched(G, steps, ortho=ortho)
     try:
         return _ORTHO_COMPILED(G, steps, ortho=ortho)
     except Exception:
         _ORTHO_COMPILE_FAILED = True
-        return _orthogonalize(G, steps, ortho=ortho)
+        return _orthogonalize_batched(G, steps, ortho=ortho)
 
 
 class Muon(optim.Optimizer):
@@ -155,35 +199,73 @@ class Muon(optim.Optimizer):
             ortho = group.get("ortho", "polar_switch")
             normuon = group.get("normuon", True)
             beta2 = group.get("beta2", 0.95)
+            buckets: dict[tuple, list[torch.Tensor]] = {}
             for p in group["params"]:
                 if p.grad is None:
                     continue
-                g = p.grad
-                state = self.state[p]
-                if "momentum_buffer" not in state:
-                    state["momentum_buffer"] = torch.zeros_like(g)
-                buf = state["momentum_buffer"]
-                buf.mul_(momentum).add_(g)
-                update = g.add(buf, alpha=momentum) if group["nesterov"] else buf
-                update = _orthogonalize_fast(update, group["ns_steps"], ortho=ortho)
-                if normuon:
-                    if "second_momentum_buffer" not in state:
-                        state["second_momentum_buffer"] = torch.zeros_like(p[..., 0:1])
-                    v_buf = state["second_momentum_buffer"]
-                    vnorm = update.float().norm(dim=(-2, -1), keepdim=True)
-                    v_mean = torch.mean(update.float() * update.float(), dim=-1, keepdim=True).to(v_buf.dtype)
-                    v_buf.lerp_(v_mean, 1.0 - beta2)
-                    scaled = update.float() / v_buf.float().sqrt().add_(1e-10)
-                    vnorm_new = scaled.norm(dim=(-2, -1), keepdim=True)
-                    update = (scaled * (vnorm / vnorm_new.add_(1e-10))).to(update.dtype)
-                update = update * (0.2 * math.sqrt(max(p.size(0), p.size(1))))
-                if wd:
-                    if cautious_wd:
-                        mask = (update * p >= 0).to(dtype=p.dtype)
-                        p.addcmul_(p, mask, value=-lr * wd)
-                    else:
-                        p.mul_(1.0 - lr * wd)
-                p.add_(update, alpha=-lr)
+                key = (tuple(p.shape), p.dtype, p.device)
+                buckets.setdefault(key, []).append(p)
+            for (shape, _, _), plist in buckets.items():
+                if len(plist) > 1 and len(shape) == 2:
+                    updates = []
+                    for p in plist:
+                        g = p.grad
+                        state = self.state[p]
+                        if "momentum_buffer" not in state:
+                            state["momentum_buffer"] = torch.zeros_like(g)
+                        buf = state["momentum_buffer"]
+                        buf.mul_(momentum).add_(g)
+                        updates.append(g.add(buf, alpha=momentum) if group["nesterov"] else buf)
+                    stacked = _orthogonalize_batched_fast(torch.stack(updates, dim=0), group["ns_steps"], ortho=ortho)
+                    scale = 0.2 * math.sqrt(max(shape[0], shape[1]))
+                    for p, update in zip(plist, stacked.unbind(0)):
+                        if normuon:
+                            state = self.state[p]
+                            if "second_momentum_buffer" not in state:
+                                state["second_momentum_buffer"] = torch.zeros_like(p[..., 0:1])
+                            v_buf = state["second_momentum_buffer"]
+                            vnorm = update.float().norm(dim=(-2, -1), keepdim=True)
+                            v_mean = torch.mean(update.float() * update.float(), dim=-1, keepdim=True).to(v_buf.dtype)
+                            v_buf.lerp_(v_mean, 1.0 - beta2)
+                            scaled = update.float() / v_buf.float().sqrt().add_(1e-10)
+                            vnorm_new = scaled.norm(dim=(-2, -1), keepdim=True)
+                            update = (scaled * (vnorm / vnorm_new.add_(1e-10))).to(update.dtype)
+                        update = update * scale
+                        if wd:
+                            if cautious_wd:
+                                mask = (update * p >= 0).to(dtype=p.dtype)
+                                p.addcmul_(p, mask, value=-lr * wd)
+                            else:
+                                p.mul_(1.0 - lr * wd)
+                        p.add_(update, alpha=-lr)
+                else:
+                    for p in plist:
+                        g = p.grad
+                        state = self.state[p]
+                        if "momentum_buffer" not in state:
+                            state["momentum_buffer"] = torch.zeros_like(g)
+                        buf = state["momentum_buffer"]
+                        buf.mul_(momentum).add_(g)
+                        update = g.add(buf, alpha=momentum) if group["nesterov"] else buf
+                        update = _orthogonalize(update, group["ns_steps"], ortho=ortho)
+                        if normuon:
+                            if "second_momentum_buffer" not in state:
+                                state["second_momentum_buffer"] = torch.zeros_like(p[..., 0:1])
+                            v_buf = state["second_momentum_buffer"]
+                            vnorm = update.float().norm(dim=(-2, -1), keepdim=True)
+                            v_mean = torch.mean(update.float() * update.float(), dim=-1, keepdim=True).to(v_buf.dtype)
+                            v_buf.lerp_(v_mean, 1.0 - beta2)
+                            scaled = update.float() / v_buf.float().sqrt().add_(1e-10)
+                            vnorm_new = scaled.norm(dim=(-2, -1), keepdim=True)
+                            update = (scaled * (vnorm / vnorm_new.add_(1e-10))).to(update.dtype)
+                        update = update * (0.2 * math.sqrt(max(p.size(0), p.size(1))))
+                        if wd:
+                            if cautious_wd:
+                                mask = (update * p >= 0).to(dtype=p.dtype)
+                                p.addcmul_(p, mask, value=-lr * wd)
+                            else:
+                                p.mul_(1.0 - lr * wd)
+                        p.add_(update, alpha=-lr)
         return loss
 
 
@@ -502,12 +584,14 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
     phase1_fraction = min(1.0, max(0.0, float(getattr(cfg, "phase1_fraction", 0.7))))
     phase_boundary = int(total_steps * phase1_fraction)
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
-    log_interval = getattr(cfg, "log_interval", 10)
-    eval_interval = getattr(cfg, "eval_interval", 0)
-    sample_interval = getattr(cfg, "sample_interval", 500)
+    log_interval = int(os.environ.get("LOG_INTERVAL", "") or getattr(cfg, "log_interval", 10))
+    eval_interval = int(os.environ.get("EVAL_INTERVAL", "") or getattr(cfg, "eval_interval", 0))
+    sample_interval = int(os.environ.get("SAMPLE_INTERVAL", "") or getattr(cfg, "sample_interval", 500))
     sample_tokens = getattr(cfg, "sample_tokens", 64)
     sample_prompt = getattr(cfg, "sample_prompt", "The")
-    save_interval = getattr(cfg, "save_interval", 0)
+    save_interval = int(os.environ.get("SAVE_INTERVAL", "") or getattr(cfg, "save_interval", 0))
+    max_wall_seconds = float(os.environ.get("MAX_WALL_SECONDS", "0") or 0.0)
+    run_start = time.time()
     window_start = time.time()
     window_tokens = 0
     train_model.train()
@@ -665,6 +749,21 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
             save_status(cfg, "pretrain", complete=True, step=step, metric_name=metric_name, latest_metric=latest_metric, best_metric=best_metric)
         if is_ddp and (step == total_steps or (eval_interval > 0 and step % eval_interval == 0)):
             dist.barrier()
+        if max_wall_seconds > 0.0 and step < total_steps:
+            stop_now = is_main and (time.time() - run_start) >= max_wall_seconds
+            if is_ddp:
+                flag = torch.tensor([1 if stop_now else 0], dtype=torch.int32, device=device)
+                dist.broadcast(flag, src=0)
+                stop_now = bool(flag.item())
+            if stop_now:
+                if is_main:
+                    metrics = step_metrics or {metric_name or "train_loss": latest_metric if latest_metric is not None else avg_step_loss}
+                    save_checkpoint(latest_path, step, tokens_seen, raw_model, muon, adam, cfg, stage="pretrain", complete=False, metrics=metrics)
+                    save_status(cfg, "pretrain", complete=False, step=step, metric_name=metric_name, latest_metric=latest_metric, best_metric=best_metric)
+                    print(f"[train] reached MAX_WALL_SECONDS ({max_wall_seconds:.0f}s) at step {step}, saved latest.pt cleanly")
+                if is_ddp:
+                    dist.barrier()
+                break
     if is_main and dropped_sources:
         print(f"dropped sources: {dropped_sources}")
     return raw_model
