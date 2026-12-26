@@ -27,8 +27,8 @@ class Config:
     weight_decay: float = 0.1
     grad_clip: float = 1.0
 
-    micro_batch_size: int = 8
-    grad_accum_steps: int = 8
+    micro_batch_size: int = 16
+    grad_accum_steps: int = 4
     lr: float = 5e-4
     min_lr: float = 5e-5
     muon_lr: float = 5e-4
@@ -42,6 +42,7 @@ class Config:
     warmup_steps: int = 2000
     cooldown_fraction: float = 0.1
     phase1_fraction: float = 0.7
+    phase1_seq_len: int = 2048
     total_tokens: int = 50_000_000_000
 
     log_interval: int = 10

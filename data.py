@@ -363,13 +363,17 @@ class PhaseLoader(torch.utils.data.IterableDataset):
     def __iter__(self):
         p1_frac = min(1.0, max(0.0, float(getattr(self.cfg, "phase1_fraction", 0.7))))
         p1_budget = int(self.cfg.total_tokens * p1_frac)
+        p1_seq = int(getattr(self.cfg, "phase1_seq_len", 0) or self.cfg.max_seq_len)
+        if p1_seq <= 0 or p1_seq > self.cfg.max_seq_len or self.cfg.max_seq_len % p1_seq != 0:
+            p1_seq = self.cfg.max_seq_len
+        p1_bs = self.cfg.micro_batch_size * (self.cfg.max_seq_len // p1_seq)
         dropped_sources.clear()
         phases = (
-            (1, PHASE_1, p1_budget, 1),
-            (2, PHASE_2, self.cfg.total_tokens - p1_budget, 2),
+            (1, PHASE_1, p1_budget, 1, p1_seq, p1_bs),
+            (2, PHASE_2, self.cfg.total_tokens - p1_budget, 2, self.cfg.max_seq_len, self.cfg.micro_batch_size),
         )
         skipped = self.start_tokens
-        for idx, phase, budget, phase_seed in phases:
+        for idx, phase, budget, phase_seed, seq_len, batch_size in phases:
             if skipped >= budget:
                 skipped -= budget
                 continue
@@ -380,8 +384,8 @@ class PhaseLoader(torch.utils.data.IterableDataset):
                 seed=self.cfg.seed + phase_seed + self.seed_offset,
                 data_dir=self.cfg.data_dir,
             )
-            packed = _pack(docs, self.tokenizer, self.cfg.max_seq_len, remaining)
-            for batch in self._batched(packed):
+            packed = _pack(docs, self.tokenizer, seq_len, remaining)
+            for batch in self._batched(packed, batch_size):
                 yield batch
             missing = sorted(set(phase) & set(dropped_sources))
             print(
@@ -389,10 +393,11 @@ class PhaseLoader(torch.utils.data.IterableDataset):
                 + (f", dropped: {', '.join(missing)}" if missing else "")
             )
 
-    def _batched(self, pairs):
+    def _batched(self, pairs, batch_size: int | None = None):
+        bs = batch_size or self.cfg.micro_batch_size
         while True:
-            chunk = list(itertools.islice(pairs, self.cfg.micro_batch_size))
-            if len(chunk) < self.cfg.micro_batch_size:
+            chunk = list(itertools.islice(pairs, bs))
+            if len(chunk) < bs:
                 return
             yield (torch.stack([x for x, _ in chunk]), torch.stack([y for _, y in chunk]))
 

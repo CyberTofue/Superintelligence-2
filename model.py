@@ -57,13 +57,19 @@ def build_flex_masks(input_ids: torch.Tensor, cfg: Config, eos_token_id: int | N
     return None
 
 
+_HAS_F_RMS_NORM = hasattr(F, "rms_norm")
+
+
 class RMSNorm(nn.Module):
     def __init__(self, dim: int, eps: float = 1e-6):
         super().__init__()
+        self.dim = dim
         self.eps = eps
         self.weight = nn.Parameter(torch.ones(dim))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if _HAS_F_RMS_NORM:
+            return F.rms_norm(x, (self.dim,), self.weight.to(dtype=x.dtype), self.eps)
         x_fp32 = x.float()
         normed = x_fp32 * torch.rsqrt(x_fp32.pow(2).mean(-1, keepdim=True) + self.eps)
         return (normed * self.weight.float()).to(dtype=x.dtype)
@@ -372,6 +378,7 @@ class Model(nn.Module):
         use_cache: bool = False,
         eos_token_id: int | None = None,
         block_masks: tuple | None = None,
+        return_hidden: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, list[tuple[torch.Tensor, torch.Tensor]]]:
         past_len = past_key_values[0][0].shape[2] if past_key_values else 0
         if pos_offset is None:
@@ -478,7 +485,10 @@ class Model(nn.Module):
                 if use_cache:
                     present_key_values.append(present_kv)
 
-        logits = self.lm_head(self.norm(x))
+        h = self.norm(x)
+        if return_hidden:
+            return h
+        logits = self.lm_head(h)
         cap = self.cfg.logit_softcap
         if cap > 0:
             logits = (torch.tanh(logits.float() / cap) * cap).to(logits.dtype)

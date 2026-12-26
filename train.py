@@ -15,6 +15,11 @@ from model import Model, build_flex_masks
 
 _ADAMW_HAS_FUSED = "fused" in inspect.signature(optim.AdamW).parameters
 
+try:
+    from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss as _LigerFLCE
+except Exception:
+    _LigerFLCE = None
+
 _POLAR_SWITCH_PS2_55 = (
     (
         (1, 0, 0, 1.0, -1.039372688617118, 0.0011376825939118764),
@@ -401,8 +406,12 @@ def load_checkpoint(path: str, model: Model, muon: Muon, adam: optim.AdamW, devi
     return int(payload["step"]), int(payload["tokens_seen"])
 
 
-def _compute_pretrain_loss(model_fn, xb: torch.Tensor, yb: torch.Tensor, eos_id: int | None, block_masks, use_mtp: bool, mtp_weight: float):
+def _compute_pretrain_loss(model_fn, raw_model: Model, xb: torch.Tensor, yb: torch.Tensor, eos_id: int | None, block_masks, use_mtp: bool, mtp_weight: float, liger_ce=None):
     targets = yb.masked_fill(xb == eos_id, -100) if eos_id is not None else yb
+    if liger_ce is not None and not use_mtp:
+        hidden = model_fn(xb, eos_token_id=eos_id, block_masks=block_masks, return_hidden=True)
+        main_loss = liger_ce(raw_model.lm_head.weight, hidden.reshape(-1, hidden.size(-1)), targets.reshape(-1))
+        return hidden, targets, main_loss, main_loss, True
     if use_mtp and xb.shape[1] > 2:
         logits, mtp_logits = model_fn(xb, eos_token_id=eos_id, block_masks=block_masks, return_mtp=True)
         main_loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-100)
@@ -415,10 +424,10 @@ def _compute_pretrain_loss(model_fn, xb: torch.Tensor, yb: torch.Tensor, eos_id:
             total_loss = main_loss + mtp_weight * mtp_loss
         else:
             total_loss = main_loss
-        return logits, targets, main_loss, total_loss
+        return logits, targets, main_loss, total_loss, False
     logits = model_fn(xb, eos_token_id=eos_id, block_masks=block_masks)
     main_loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-100)
-    return logits, targets, main_loss, main_loss
+    return logits, targets, main_loss, main_loss, False
 
 
 def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str | None = None) -> Model:
@@ -474,6 +483,17 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
     use_flex = use_compile
     use_mtp = getattr(raw_model, "mtp", None) is not None and float(getattr(cfg, "mtp_loss_weight", 0.0)) > 0.0
     mtp_weight = float(getattr(cfg, "mtp_loss_weight", 0.1))
+    liger_ce = None
+    if device.type == "cuda" and _LigerFLCE is not None and not use_mtp:
+        try:
+            softcap = float(cfg.logit_softcap) if cfg.logit_softcap > 0 else None
+            liger_ce = _LigerFLCE(ignore_index=-100, softcap=softcap)
+            if is_main:
+                print(f"[train] LigerFusedLinearCrossEntropy enabled (softcap={softcap})")
+        except Exception as exc:
+            if is_main:
+                print(f"[train] LigerFusedLinearCrossEntropy disabled: {type(exc).__name__}: {exc}")
+            liger_ce = None
     rank_seed_offset = start_step + rank * 100_003
     data_iter = iter(build_loader(cfg, tok, start_tokens=tokens_seen // world, seed_offset=rank_seed_offset))
     warmup_steps = min(cfg.warmup_steps, total_steps)
@@ -526,25 +546,28 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
             with sync_ctx:
                 try:
                     with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                        logits, targets, main_loss, total_loss = _compute_pretrain_loss(
-                            train_model, xb, yb, eos_id, block_masks, use_mtp, mtp_weight
+                        out_t, targets, main_loss, total_loss, is_hidden = _compute_pretrain_loss(
+                            train_model, raw_model, xb, yb, eos_id, block_masks, use_mtp, mtp_weight, liger_ce=liger_ce
                         )
                         loss = total_loss / grad_accum
                     loss.backward()
                 except Exception as exc:
-                    if use_compile:
+                    if liger_ce is not None or use_compile:
                         if is_main:
-                            print(f"[train] compiled step failed ({type(exc).__name__}: {exc}), falling back to eager")
-                        use_compile = False
-                        use_flex = False
-                        train_model = DDP(raw_model, device_ids=[local_rank] if device.type == "cuda" else None) if is_ddp else raw_model
+                            print(f"[train] fast step failed ({type(exc).__name__}: {exc}), falling back")
+                        if liger_ce is not None:
+                            liger_ce = None
+                        elif use_compile:
+                            use_compile = False
+                            use_flex = False
+                            train_model = DDP(raw_model, device_ids=[local_rank] if device.type == "cuda" else None) if is_ddp else raw_model
                         for opt in optimizers:
                             opt.zero_grad(set_to_none=True)
                         if device.type == "cuda":
                             torch.cuda.empty_cache()
                         with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                            logits, targets, main_loss, total_loss = _compute_pretrain_loss(
-                                train_model, xb, yb, eos_id, None, use_mtp, mtp_weight
+                            out_t, targets, main_loss, total_loss, is_hidden = _compute_pretrain_loss(
+                                train_model, raw_model, xb, yb, eos_id, block_masks if use_flex else None, use_mtp, mtp_weight, liger_ce=liger_ce
                             )
                             loss = total_loss / grad_accum
                         loss.backward()
@@ -555,8 +578,18 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
                 step_loss_t += main_loss.detach().float()
                 step_tokens_t += mask.sum()
                 if need_acc:
-                    step_correct_t += ((logits.detach().argmax(dim=-1) == targets) & mask).sum()
-            del logits
+                    if is_hidden:
+                        h_sub = out_t.detach()[:2, :512]
+                        t_sub = targets[:2, :512]
+                        m_sub = t_sub != -100
+                        with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                            l_sub = raw_model.lm_head(h_sub)
+                        sub_ok = ((l_sub.argmax(dim=-1) == t_sub) & m_sub).sum()
+                        sub_n = m_sub.sum().clamp_min(1)
+                        step_correct_t += (sub_ok.float() * (mask.sum().float() / sub_n.float())).long()
+                    else:
+                        step_correct_t += ((out_t.detach().argmax(dim=-1) == targets) & mask).sum()
+            del out_t
             micro_done += 1
         if micro_done == 0:
             break
