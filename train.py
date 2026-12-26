@@ -80,7 +80,7 @@ def _orthogonalize(G: torch.Tensor, steps: int = 5, ortho: str = "polar_switch")
         return X.to(G.dtype)
     polar_express = ortho == "polar_express"
     scale = (norm * 1.01 + 1e-7) if polar_express else (norm + 1e-7)
-    X = (X / scale).to(torch.bfloat16 if G.is_cuda else torch.float32)
+    X = (X / scale).to(torch.bfloat16 if (G.is_cuda and torch.cuda.is_bf16_supported()) else torch.float32)
     transposed = X.size(0) > X.size(1)
     if transposed:
         X = X.transpose(0, 1)
@@ -124,7 +124,7 @@ def _orthogonalize_batched(G: torch.Tensor, steps: int = 5, ortho: str = "polar_
         return X.to(G.dtype)
     polar_express = ortho == "polar_express"
     scale = (norm * 1.01 + 1e-7) if polar_express else (norm + 1e-7)
-    X = (X / scale).to(torch.bfloat16 if G.is_cuda else torch.float32)
+    X = (X / scale).to(torch.bfloat16 if (G.is_cuda and torch.cuda.is_bf16_supported()) else torch.float32)
     transposed = X.size(1) > X.size(2)
     if transposed:
         X = X.transpose(1, 2)
