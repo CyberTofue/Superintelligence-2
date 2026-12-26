@@ -27,8 +27,8 @@ class Config:
     weight_decay: float = 0.1
     grad_clip: float = 1.0
 
-    micro_batch_size: int = 16
-    grad_accum_steps: int = 4
+    micro_batch_size: int = 8
+    grad_accum_steps: int = 8
     lr: float = 5e-4
     min_lr: float = 5e-5
     muon_lr: float = 5e-4

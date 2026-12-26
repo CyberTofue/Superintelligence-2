@@ -540,6 +540,8 @@ def train(cfg: Config, tok, device: torch.device | None = None, resume_path: str
                         train_model = DDP(raw_model, device_ids=[local_rank] if device.type == "cuda" else None) if is_ddp else raw_model
                         for opt in optimizers:
                             opt.zero_grad(set_to_none=True)
+                        if device.type == "cuda":
+                            torch.cuda.empty_cache()
                         with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
                             logits, targets, main_loss, total_loss = _compute_pretrain_loss(
                                 train_model, xb, yb, eos_id, None, use_mtp, mtp_weight
