@@ -101,10 +101,16 @@ _SFT_SMOLTALK2_MT_IF_THINK_SOURCE = Source(
 )
 _GREETING_LEAK_PHRASES = (
     "okay, the user just said",
+    "okay, the user is",
+    "the user just said",
+    "the user just greeted",
     "acknowledge their greeting",
     "how can i assist you today",
     "keep it friendly and open-ended",
     "keep the tone positive and welcoming",
+    "i should reply politely",
+    "i should respond warmly",
+    "make sure to be friendly",
 )
 
 
@@ -350,7 +356,7 @@ def _nemotron_chat_sft_stream(cfg: Config, seed_offset: int = 0):
                 continue
             if isinstance(raw_in, list) and len(raw_in) > 1:
                 msgs = _normalize_chat_messages(list(raw_in) + [{"role": "assistant", "content": output}])
-                if msgs is not None:
+                if msgs is not None and not any(m["role"] == "assistant" and _has_greeting_leak(m["content"]) for m in msgs):
                     yielded = True
                     yield msgs, "", ""
                 continue
@@ -358,7 +364,7 @@ def _nemotron_chat_sft_stream(cfg: Config, seed_offset: int = 0):
             if not prompt:
                 continue
             reasoning, answer = _split_think_and_answer(output)
-            if not answer:
+            if not answer or _has_greeting_leak(reasoning) or _has_greeting_leak(answer):
                 continue
             yielded = True
             yield prompt, reasoning, answer
@@ -403,10 +409,9 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
         ("ok cool", "Sounds good! Let me know whenever you want to continue."),
     ]
     greet_thinks = [
-        "Simple greeting; reply naturally and keep it short.",
-        "The user is saying hello, so a brief friendly response fits best.",
-        "Quick casual opener, no heavy reasoning needed.",
-        "Just acknowledge warmly and ask how I can help.",
+        "Greeting.",
+        "Casual opener.",
+        "Short reply.",
     ]
     identities = [
         ("what is your name", "I'm Superintelligence 2."),
@@ -421,10 +426,9 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
         ("who made you or what are you?", "I'm Superintelligence 2, a small reasoning language model."),
     ]
     id_thinks = [
-        "Direct identity question, answer clearly as Superintelligence 2.",
-        "They want to know which model I am. Keep it accurate and direct.",
-        "Asking who I am, so state my name cleanly.",
-        "Short self-introduction as Superintelligence 2.",
+        "State name: Superintelligence 2.",
+        "Identity question.",
+        "Superintelligence 2 (151.6M).",
     ]
     names_pool = ["Maya", "Liam", "Noah", "Elena", "Sam", "Priya", "Omar", "Chloe", "Lucas", "Zoe"]
     items_pool = ["apples", "books", "notebooks", "marbles", "stickers", "pencils", "tickets", "coins"]
@@ -442,11 +446,11 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
         )[0]
         if kind == "greet":
             q, a = rng.choice(greetings)
-            thought = rng.choice(greet_thinks) if rng.random() < 0.45 else ""
+            thought = rng.choice(greet_thinks) if rng.random() < 0.25 else ""
             yield [{"role": "user", "content": q}, {"role": "assistant", "content": _wrap_reply(thought, a)}], "", ""
         elif kind == "identity":
             q, a = rng.choice(identities)
-            thought = rng.choice(id_thinks) if rng.random() < 0.45 else ""
+            thought = rng.choice(id_thinks) if rng.random() < 0.25 else ""
             if rng.random() < 0.45:
                 gq, ga = rng.choice(greetings[:8])
                 yield [
