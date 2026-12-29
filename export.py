@@ -263,15 +263,60 @@ def export_checkpoint(checkpoint_path: str, output_dir: str, save_tokenizer: boo
             from tokenizer import load_tokenizer
             tok = load_tokenizer(tokenizer_name, data_dir=merged["data_dir"])
             chat_template_str = (
-                "{% for message in messages %}"
-                "{% if message['role'] == 'system' %}{{'<|system|>\n' + message['content'] + '<|end|>\n'}}"
-                "{% elif message['role'] == 'user' %}{{'<|user|>\n' + message['content'] + '<|end|>\n'}}"
-                "{% elif message['role'] == 'assistant' %}"
-                "{% set content = message['content'] %}"
-                "{% if '</think>' in content %}{% set content = content.split('</think>')[-1].lstrip() %}{% endif %}"
-                "{{'<|assistant|>\n' + content + '<|end|>\n'}}"
-                "{% endif %}{% endfor %}"
-                "{% if add_generation_prompt %}{{ '<|assistant|>\n' }}{% else %}{{ eos_token }}{% endif %}"
+                "{%- macro render_content(c) -%}"
+                "{%- if c is string -%}{{- c -}}"
+                "{%- elif c is iterable and c is not mapping -%}"
+                "{%- set ns = namespace(parts=[]) -%}"
+                "{%- for item in c -%}"
+                "{%- if item is string -%}{%- set ns.parts = ns.parts + [item] -%}"
+                "{%- elif item is mapping and item.get('text') is string -%}{%- set ns.parts = ns.parts + [item['text']] -%}"
+                "{%- elif item is mapping and item.get('content') is string -%}{%- set ns.parts = ns.parts + [item['content']] -%}"
+                "{%- endif -%}"
+                "{%- endfor -%}"
+                "{{- ns.parts | join('\\n') -}}"
+                "{%- elif c is mapping -%}{{- c | tojson -}}"
+                "{%- endif -%}"
+                "{%- endmacro -%}"
+                "{%- set eff_ns = namespace(effort='') -%}"
+                "{%- if reasoning_effort is defined and reasoning_effort is string and reasoning_effort -%}"
+                "{%- set re_low = reasoning_effort | lower -%}"
+                "{%- if re_low == 'minimal' -%}{%- set eff_ns.effort = 'low' -%}"
+                "{%- elif re_low in ['none', 'low', 'medium', 'high'] -%}{%- set eff_ns.effort = re_low -%}"
+                "{%- endif -%}"
+                "{%- elif enable_thinking is defined and enable_thinking is sameas false -%}"
+                "{%- set eff_ns.effort = 'none' -%}"
+                "{%- endif -%}"
+                "{%- set sys_ns = namespace(chunks=[], consumed=0, has_effort=false) -%}"
+                "{%- for message in messages -%}"
+                "{%- if loop.index0 == sys_ns.consumed and message['role'] in ['system', 'developer'] -%}"
+                "{%- set stext = render_content(message.get('content', '')) -%}"
+                "{%- if 'Reasoning effort:' in stext -%}{%- set sys_ns.has_effort = true -%}{%- endif -%}"
+                "{%- if stext -%}{%- set sys_ns.chunks = sys_ns.chunks + [stext] -%}{%- endif -%}"
+                "{%- set sys_ns.consumed = sys_ns.consumed + 1 -%}"
+                "{%- endif -%}"
+                "{%- endfor -%}"
+                "{%- if eff_ns.effort and not sys_ns.has_effort -%}"
+                "{%- set sys_ns.chunks = ['Reasoning effort: ' + eff_ns.effort] + sys_ns.chunks -%}"
+                "{%- endif -%}"
+                "{%- if sys_ns.chunks -%}{{- '<|system|>\\n' + (sys_ns.chunks | join('\\n\\n')) + '<|end|>\\n' }}{%- endif -%}"
+                "{%- for message in messages -%}"
+                "{%- if loop.index0 < sys_ns.consumed -%}"
+                "{%- elif message['role'] in ['system', 'developer'] -%}"
+                "{{- '<|system|>\\n' + render_content(message.get('content', '')) + '<|end|>\\n' }}"
+                "{%- elif message['role'] == 'user' -%}"
+                "{{- '<|user|>\\n' + render_content(message.get('content', '')) + '<|end|>\\n' }}"
+                "{%- elif message['role'] == 'assistant' -%}"
+                "{%- set raw_content = render_content(message.get('content', '')) -%}"
+                "{%- set content = raw_content.split('</think>')[-1].lstrip() if '</think>' in raw_content else raw_content -%}"
+                "{%- if '</think>' not in raw_content and not loop.last -%}{%- set content = raw_content -%}{%- endif -%}"
+                "{{- '<|assistant|>\\n' + content + '<|end|>\\n' }}"
+                "{%- endif -%}"
+                "{%- endfor -%}"
+                "{%- if add_generation_prompt -%}"
+                "{%- if eff_ns.effort == 'none' and not sys_ns.has_effort -%}{{- '<|assistant|>\\n<think></think>\\n\\n' }}"
+                "{%- else -%}{{- '<|assistant|>\\n' }}"
+                "{%- endif -%}"
+                "{%- else -%}{{ eos_token }}{%- endif -%}"
             )
             tok.chat_template = chat_template_str
             tok.save_pretrained(output_dir)
@@ -336,7 +381,7 @@ def export_stage(cfg, stage: str) -> None:
 def export_latest_completed_stage(cfg=None) -> str | None:
     if cfg is None:
         cfg = Config()
-    for stage in ("grpo", "sft", "pretrain"):
+    for stage in ("grpo", "opd", "sft", "pretrain"):
         if stage_complete(cfg, stage):
             export_stage(cfg, stage)
             return stage

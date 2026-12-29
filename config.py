@@ -86,6 +86,21 @@ class Config:
     sft_chat_weight: float = 0.20
     sft_output: str = "checkpoints/sft/latest.pt"
 
+    opd_teacher_model: str | None = "microsoft/Phi-3.5-mini-instruct"
+    opd_steps: int = 600
+    opd_prompts_per_step: int = 4
+    opd_group_size: int = 4
+    opd_lr: float = 8e-6
+    opd_min_lr: float = 8e-7
+    opd_warmup_steps: int = 30
+    opd_kl_coef: float = 0.01
+    opd_adv_clip: float = 5.0
+    opd_max_new_tokens: int = 768
+    opd_temperature: float = 0.85
+    opd_eval_interval: int = 100
+    opd_save_interval: int = 100
+    opd_output: str = "checkpoints/opd/latest.pt"
+
     grpo_steps: int = 1500
     grpo_prompts_per_step: int = 4
     grpo_group_size: int = 8

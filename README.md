@@ -35,13 +35,14 @@
 - Hybrid sliding-window (1024) and global attention (every 4th layer, including final layer) with fused intra-document FlexAttention masking
 - Native KV-cache support for fast generation and RL rollouts
 - Final logit soft-capping (30.0)
-- NorMuon (neuron-wise normalized) with Polar Switch (PS2-55) orthogonalization and Cautious Weight Decay + fused AdamW, `1-sqrt` WSD schedule, and native multi-GPU DDP (`torchrun`) support
+- NorMuon (neuron-wise normalized) with Polar Switch (PS2-55) orthogonalization and Cautious Weight Decay + fused AdamW, `1-sqrt` WSD schedule, and native multi-GPU DDP (`torchrun`) support across all 4 stages (`pretrain`, `sft`, `opd`, and `grpo`)
 
 ## Training Pipeline
 
 1. **Pretraining**: 50B tokens across a 70/30 two-phase curriculum (2048 context in Phase 1, 4096 context in Phase 2) of general, educational, math, code, and reasoning data with local `data/` caching, intra-document attention and boundary loss masking, background prefetching, DDP scaling, and instant resume.
-2. **Supervised Fine-Tuning**: Adaptive Thinking + multi-source effort-bucketed CoT and multi-turn chat distillation (OpenMathInstruct-2, MetaMathQA, GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, SciQ, AI2 ARC, plus Llama-Nemotron Chat and SmolTalk2) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`), empty `<think></think>` direct responses on simple chat, bidirectional multi-turn topic switches, length-sorted microbatching, zero weight decay, per-turn assistant loss masking, held-out validation checkpointing, and live greedy benchmark evals.
-3. **Reasoning RL**: budget-aware SAPO (Soft Adaptive Policy Optimization) + Dr. GRPO + DAPO (smooth asymmetric temperature-gated trust regions, per-sequence normalized loss, strict accuracy-only dynamic sampling, parallel multi-prompt KV-cached rollouts, effort-budget rewards, disjoint train-tail GSM8K/MATH/ARC + WikiText-103 validation keeping official `test` splits untouched).
+2. **Supervised Fine-Tuning**: Adaptive Thinking + multi-source effort-bucketed CoT and multi-turn chat distillation (OpenMathInstruct-2, MetaMathQA, GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, SciQ, AI2 ARC, plus Llama-Nemotron Chat and SmolTalk2) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`), empty `<think></think>` direct responses on simple chat, bidirectional multi-turn topic switches, length-sorted microbatching, zero weight decay, per-turn assistant loss masking, strictly disjoint held-out validation checkpointing, and live greedy benchmark evals.
+3. **On-Policy Distillation**: enabled by default with `microsoft/Phi-3.5-mini-instruct` (`opd_teacher_model` in `config.py`; set to `None` to skip on low-VRAM GPUs). Because student and teacher share the exact Phi-3 tokenizer (`32,064` vocab), `opd.py` runs **multi-GPU DDP dense token-level reverse-KL distillation** across active reasoning tokens (with automatic cross-tokenizer sequence-level fallback if a different teacher family is chosen).
+4. **Reasoning RL**: budget-aware SAPO (Soft Adaptive Policy Optimization) + CISPO + Dr. GRPO + DAPO (smooth asymmetric temperature-gated trust regions, DAPO token-level normalized loss eliminating sequence-length bias, DAPO overlong truncation filtering, strict accuracy-only dynamic sampling, parallel multi-prompt KV-cached rollouts, effort-budget rewards, disjoint train-tail GSM8K/MATH/ARC + WikiText-103 validation keeping official `test` splits untouched).
 
 ## Reasoning Effort Levels
 
@@ -63,7 +64,8 @@ Control reasoning depth at inference time via the system prompt:
 | `model.py` | Transformer architecture with Block AttnRes, FlexAttention, and KV cache |
 | `train.py` | Single-GPU / DDP pretraining, NorMuon Polar Switch + CWD, `1-sqrt` WSD, eval, and sampling |
 | `sft.py` | Single-GPU / DDP Adaptive Thinking effort-bucketed CoT and multi-turn chat SFT with length-sorted batching |
-| `grpo.py` | Single-GPU / DDP budget-aware SAPO + Dr. GRPO + DAPO reasoning post-training |
+| `opd.py` | Single-GPU / DDP Reverse-KL on-policy distillation (token-level & cross-tokenizer sequence-level) |
+| `grpo.py` | Single-GPU / DDP budget-aware SAPO + CISPO + Dr. GRPO + DAPO reasoning post-training |
 | `checkpoints.py` | Checkpoint saving, loading, and stage tracking |
 | `export.py` | Hugging Face export |
 

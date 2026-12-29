@@ -238,10 +238,20 @@ def _build_effort_reply(reasoning: str, final_body: str, effort: str) -> str:
     return f"<think>\n{reasoning}\n</think>\n\n{final_body}"
 
 
+def _sft_split_train_val(ds, reserve: int, *, take_val: bool):
+    n = len(ds)
+    k = min(max(1, int(reserve)), max(1, n // 10)) if n > 1 else 0
+    if k <= 0:
+        return ds if not take_val else (ds[:0] if isinstance(ds, list) else ds.select([]))
+    idx = range(n - k, n) if take_val else range(0, n - k)
+    return [ds[i] for i in idx] if isinstance(ds, list) else ds.select(idx)
+
+
 def _gsm8k_sft_stream(cfg: Config, seed_offset: int = 0):
     cache_dir = os.path.join(cfg.data_dir, "datasets")
     os.makedirs(cache_dir, exist_ok=True)
     base_ds = load_dataset("openai/gsm8k", name="main", split="train", cache_dir=cache_dir)
+    base_ds = _sft_split_train_val(base_ds, 128, take_val=False)
     epoch = 0
     while True:
         for ex in base_ds.shuffle(seed=cfg.seed + seed_offset + epoch):
@@ -256,7 +266,7 @@ def _math_sft_stream(cfg: Config, seed_offset: int = 0):
     cache_dir = os.path.join(cfg.data_dir, "datasets")
     os.makedirs(cache_dir, exist_ok=True)
     datasets = [
-        load_dataset("EleutherAI/hendrycks_math", name=name, split="train", cache_dir=cache_dir)
+        _sft_split_train_val(load_dataset("EleutherAI/hendrycks_math", name=name, split="train", cache_dir=cache_dir), 32, take_val=False)
         for name in _SFT_MATH_CONFIGS
     ]
     epoch = 0
@@ -337,7 +347,7 @@ def _arc_sft_stream(cfg: Config, seed_offset: int = 0):
     cache_dir = os.path.join(cfg.data_dir, "datasets")
     os.makedirs(cache_dir, exist_ok=True)
     datasets = [
-        load_dataset("allenai/ai2_arc", name=name, split="train", cache_dir=cache_dir)
+        _sft_split_train_val(load_dataset("allenai/ai2_arc", name=name, split="train", cache_dir=cache_dir), 64, take_val=False)
         for name in ("ARC-Challenge", "ARC-Easy")
     ]
     epoch = 0
@@ -1002,7 +1012,8 @@ def evaluate_sft(model: Model, cfg: Config, tok, device: torch.device) -> tuple[
     try:
         cache_dir = os.path.join(cfg.data_dir, "datasets")
         os.makedirs(cache_dir, exist_ok=True)
-        ds = load_dataset("openai/gsm8k", name="main", split="test", cache_dir=cache_dir)
+        ds = load_dataset("openai/gsm8k", name="main", split="train", cache_dir=cache_dir)
+        ds = _sft_split_train_val(ds, 128, take_val=True)
     except Exception as exc:
         print(f"[sft] eval skipped: {type(exc).__name__}: {exc}")
         return float("nan"), float("nan")

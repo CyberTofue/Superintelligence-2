@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import inspect
 import math
 import os
@@ -54,7 +55,7 @@ def _dist_info() -> tuple[int, int, int, bool]:
     local_rank = int(os.environ.get("LOCAL_RANK", "0"))
     if not dist.is_initialized():
         backend = "nccl" if torch.cuda.is_available() else "gloo"
-        dist.init_process_group(backend=backend)
+        dist.init_process_group(backend=backend, timeout=datetime.timedelta(hours=2))
     return rank, world, local_rank, True
 
 
