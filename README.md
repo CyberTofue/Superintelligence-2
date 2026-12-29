@@ -40,7 +40,7 @@
 ## Training Pipeline
 
 1. **Pretraining**: 50B tokens across a 70/30 two-phase curriculum (2048 context in Phase 1, 4096 context in Phase 2) of general, educational, math, code, and reasoning data with local `data/` caching, intra-document attention and boundary loss masking, background prefetching, DDP scaling, and instant resume.
-2. **Supervised Fine-Tuning**: Adaptive Thinking + multi-source effort-bucketed CoT and multi-turn chat distillation (OpenMathInstruct-2, MetaMathQA, GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, SciQ, AI2 ARC, plus Llama-Nemotron Chat and SmolTalk2) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`), empty `<think></think>` direct responses on simple chat, bidirectional multi-turn topic switches, length-sorted microbatching, zero weight decay, per-turn assistant loss masking, strictly disjoint held-out validation checkpointing, and live greedy benchmark evals.
+2. **Supervised Fine-Tuning**: Adaptive Thinking + multi-source effort-bucketed CoT and multi-turn chat distillation (OpenMathInstruct-2, MetaMathQA, GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, SciQ, AI2 ARC, plus Llama-Nemotron Chat and SmolTalk2) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`), empty `<think></think>` direct responses on simple chat, bidirectional multi-turn topic switches, length-sorted microbatching, zero weight decay, assistant-only target loss masking, strictly disjoint held-out validation checkpointing, and live greedy benchmark evals.
 3. **On-Policy Distillation**: enabled by default with `microsoft/Phi-3.5-mini-instruct` (`opd_teacher_model` in `config.py`; set to `None` to skip on low-VRAM GPUs). Because student and teacher share the exact Phi-3 tokenizer (`32,064` vocab), `opd.py` runs **multi-GPU DDP dense token-level reverse-KL distillation** across active reasoning tokens (with automatic cross-tokenizer sequence-level fallback if a different teacher family is chosen).
 4. **Reasoning RL**: budget-aware SAPO (Soft Adaptive Policy Optimization) + CISPO + Dr. GRPO + DAPO (smooth asymmetric temperature-gated trust regions, DAPO token-level normalized loss eliminating sequence-length bias, DAPO overlong truncation filtering, strict accuracy-only dynamic sampling, parallel multi-prompt KV-cached rollouts, effort-budget rewards, disjoint train-tail GSM8K/MATH/ARC + WikiText-103 validation keeping official `test` splits untouched).
 
@@ -106,7 +106,7 @@ All downloaded datasets, stream caches, manifests, and tokenizer files are store
 python export.py
 ```
 
-Exports the latest completed checkpoint in Hugging Face format, ready for inference and `trust_remote_code` loading.
+Exports the latest completed checkpoint in Hugging Face format (including a modern `chat_template.jinja` supporting `developer`/`system` roles, structured content arrays, and `reasoning_effort` / `enable_thinking`), ready for inference and `trust_remote_code` loading.
 
 ## Configuration
 
