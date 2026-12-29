@@ -1,4 +1,5 @@
 import contextlib
+import json
 import math
 import os
 import random
@@ -478,6 +479,20 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
     ]
     names_pool = ["Maya", "Liam", "Noah", "Elena", "Sam", "Priya", "Omar", "Chloe", "Lucas", "Zoe"]
     items_pool = ["apples", "books", "notebooks", "marbles", "stickers", "pencils", "tickets", "coins"]
+    one_word_facts = [
+        ("Reply with one word only: What is the capital of France?", "Paris"),
+        ("Answer in a single word: Is 17 a prime number (Yes or No)?", "Yes"),
+        ("One word only: What planet is known as the Red Planet?", "Mars"),
+        ("Respond with one word: What is the chemical symbol for gold?", "Au"),
+        ("Choose one word only (hot or cold): What is ice?", "cold"),
+    ]
+    json_actions = [
+        ("search", "quantum error correction"),
+        ("calculate", "17 + 24"),
+        ("open_file", "config.py"),
+        ("summarize", "quarterly report"),
+        ("fetch_status", "node-2"),
+    ]
 
     def _wrap_reply(thought: str, answer: str) -> str:
         if thought and rng.random() < 0.72:
@@ -486,8 +501,8 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
 
     while True:
         kind = rng.choices(
-            ["greet", "identity", "arith_chain", "percent", "rate", "linear", "ratio", "time_math", "logic_order"],
-            weights=[0.06, 0.05, 0.24, 0.14, 0.12, 0.12, 0.09, 0.09, 0.09],
+            ["greet", "identity", "direct_constraint", "json_mode", "arith_chain", "percent", "rate", "linear", "ratio", "time_math", "logic_order"],
+            weights=[0.05, 0.04, 0.07, 0.07, 0.21, 0.12, 0.10, 0.10, 0.08, 0.08, 0.08],
             k=1,
         )[0]
         if kind == "greet":
@@ -505,6 +520,16 @@ def _procedural_chat_sft_stream(cfg: Config, seed_offset: int = 0):
                 ], "", ""
             else:
                 yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "", ""
+        elif kind == "direct_constraint":
+            q, a = rng.choice(one_word_facts)
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "", ""
+        elif kind == "json_mode":
+            act, tgt = rng.choice(json_actions)
+            pri = rng.randint(1, 5)
+            payload = json.dumps({"action": act, "target": tgt, "priority": pri}, ensure_ascii=False)
+            q = f"Return valid JSON only with keys \"action\", \"target\", and \"priority\" for action '{act}' on '{tgt}' with priority {pri}. Do not include markdown fences or extra text."
+            r = f"Constructing exact JSON object with action='{act}', target='{tgt}', and priority={pri}."
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{payload}"}], "", ""
         elif kind == "arith_chain":
             op1 = rng.choice(["add", "sub", "mul", "pow"])
             if op1 == "pow":
