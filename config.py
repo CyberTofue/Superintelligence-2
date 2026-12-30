@@ -95,7 +95,7 @@ class Config:
     opd_warmup_steps: int = 60
     opd_kl_coef: float = 0.0
     opd_adv_clip: float = 5.0
-    opd_max_new_tokens: int = 768
+    opd_max_new_tokens: int = 1024
     opd_temperature: float = 0.85
     opd_eval_interval: int = 100
     opd_save_interval: int = 100
