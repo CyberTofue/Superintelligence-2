@@ -226,14 +226,40 @@ def _polish_stream(cfg: Config, seed_offset: int = 0):
             alive.remove(idx)
 
 
+def _has_repetition_loop(text: str) -> bool:
+    words = text.lower().split()
+    if len(words) >= 24:
+        seen: dict[tuple[str, ...], int] = {}
+        for i in range(len(words) - 4):
+            ng = tuple(words[i : i + 5])
+            cnt = seen.get(ng, 0) + 1
+            if cnt >= 3:
+                return True
+            seen[ng] = cnt
+    lines = [ln.strip().lower() for ln in text.splitlines() if len(ln.strip()) >= 12]
+    if len(lines) >= 4:
+        seen_ln: dict[str, int] = {}
+        for ln in lines:
+            cnt = seen_ln.get(ln, 0) + 1
+            if cnt >= 3:
+                return True
+            seen_ln[ln] = cnt
+    return False
+
+
 def _polish_batches(cfg: Config, tok, micro_bs: int = 8, max_len: int = 1024, seed_offset: int = 0):
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     buf_ids: list[list[int]] = []
     buf_lbls: list[list[int]] = []
     for q, reasoning, final_body, effort in _polish_stream(cfg, seed_offset=seed_offset):
         if isinstance(q, list):
+            last_txt = q[-1]["content"] if q and q[-1]["role"] == "assistant" else ""
+            if _has_repetition_loop(last_txt):
+                continue
             ids, lbls = format_sft_messages(q, tok, max_len, effort=effort)
         else:
+            if _has_repetition_loop(reasoning) or _has_repetition_loop(final_body):
+                continue
             reply = _build_effort_reply(reasoning, final_body, effort)
             ids, lbls = format_sft_example(q, reply, tok, max_len, effort=effort)
         if len(ids) < 2 or len(ids) > max_len or not any(x != -100 for x in lbls[1:]):
@@ -245,6 +271,17 @@ def _polish_batches(cfg: Config, tok, micro_bs: int = 8, max_len: int = 1024, se
             buf_ids, buf_lbls = [], []
 
 
+def _unlikelihood_repeat_loss(logits: torch.Tensor, input_ids: torch.Tensor, targets: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    prev_toks = input_ids[:, :-1]
+    valid = mask & (prev_toks != targets)
+    if not bool(valid.any().item()):
+        return logits.sum() * 0.0
+    probs = F.softmax(logits.float(), dim=-1)
+    p_prev = probs.gather(-1, prev_toks.unsqueeze(-1)).squeeze(-1).clamp(max=1.0 - 1e-6)
+    ul = -torch.log1p(-p_prev)
+    return (ul * valid.float()).sum()
+
+
 def run_polish(
     cfg: Config | None = None,
     checkpoint: str | None = None,
@@ -252,6 +289,7 @@ def run_polish(
     lr: float = 1.2e-5,
     min_lr: float = 1e-6,
     kl_coef: float = 0.08,
+    ul_coef: float = 0.10,
     micro_bs: int = 8,
     grad_accum: int = 4,
     max_len: int = 1024,
@@ -306,7 +344,8 @@ def run_polish(
                     kl_sum = (kl_tok * mask.float()).sum()
                 else:
                     kl_sum = torch.zeros((), dtype=torch.float32, device=device)
-                loss = (ce_sum.float() + kl_coef * kl_sum) / denom
+                ul_sum = _unlikelihood_repeat_loss(logits, xb, targets, mask) if ul_coef > 0.0 else torch.zeros((), dtype=torch.float32, device=device)
+                loss = (ce_sum.float() + kl_coef * kl_sum + ul_coef * ul_sum) / denom
             loss.backward()
             ce_sum_val += float(ce_sum.item())
             kl_sum_val += float(kl_sum.item())

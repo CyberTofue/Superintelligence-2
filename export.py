@@ -293,7 +293,7 @@ def export_checkpoint(checkpoint_path: str, output_dir: str, save_tokenizer: boo
         config["pad_token_id"] = pad_id
     with open(os.path.join(output_dir, "config.json"), "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2)
-    gen_config = {"do_sample": True, "temperature": 0.6, "top_p": 0.95, "repetition_penalty": 1.05}
+    gen_config = {"do_sample": True, "temperature": 0.6, "top_p": 0.95, "repetition_penalty": 1.12}
     if bos_id is not None:
         gen_config["bos_token_id"] = bos_id
     if stop_ids:
