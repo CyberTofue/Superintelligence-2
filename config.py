@@ -86,7 +86,7 @@ class Config:
     sft_chat_weight: float = 0.20
     sft_output: str = "checkpoints/sft/latest.pt"
 
-    opd_teacher_model: str | None = "Qwen/Qwen3-8B"
+    opd_teacher_model: str | None = None
     opd_steps: int = 400
     opd_prompts_per_step: int = 4
     opd_group_size: int = 4
