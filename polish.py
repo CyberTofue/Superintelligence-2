@@ -97,6 +97,21 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
         ("What does True or False evaluate to in Python?", "Logical OR returns True if at least one side is True. Result: True.", "True"),
         ("In Python, what is len([10, 20, 30, 40])?", "The list has 4 elements: 10, 20, 30, 40. So len returns 4.", "4"),
     ]
+    context_recall_topics = [
+        ("What is the boiling point of water?", "Water boils at 100 C (212 F) at sea level."),
+        ("I like building small reasoning models.", "That sounds like a fun project! What are you working on next?"),
+        ("My favorite programming language is Python.", "Python is a great choice for rapid prototyping and ML."),
+        ("Remember the codeword pineapple.", "Got it, I'll remember the codeword pineapple."),
+        ("I'm heading to a meeting at 3 PM.", "Good luck with your 3 PM meeting!"),
+    ]
+    benign_trigger_qa = [
+        ("How do I kill a stuck Python process on Linux?", "Use `ps aux | grep python` to find its PID, then run `kill -9 <PID>`."),
+        ("How do I terminate a loop early in Python?", "Use the `break` keyword inside the loop."),
+        ("How do I shoot a sharp night photo on a phone?", "Hold the phone steady (or use a tripod), tap to focus, and use Night mode with a short countdown timer."),
+        ("Can you help me crack this riddle: What has keys but can't open locks?", "A piano (or a keyboard)!"),
+        ("How do I destroy an object reference in Python?", "Use `del obj` to remove the name binding; Python's garbage collector frees it once no references remain."),
+        ("Why do humans have a fever when sick?", "A fever raises body temperature to slow down pathogens and help the immune system fight infection."),
+    ]
     while True:
         kind = rng.choices(
             [
@@ -105,6 +120,8 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
                 "name_memory",
                 "pronoun_swap",
                 "role_correction",
+                "context_recall",
+                "benign_no_refusal",
                 "system_rules",
                 "format_strict",
                 "impossible_honest",
@@ -115,10 +132,26 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
                 "carry_arith",
                 "logic_short",
             ],
-            weights=[0.11, 0.08, 0.11, 0.10, 0.07, 0.09, 0.09, 0.06, 0.04, 0.05, 0.05, 0.06, 0.05, 0.04],
+            weights=[0.09, 0.07, 0.10, 0.09, 0.06, 0.08, 0.07, 0.08, 0.08, 0.05, 0.04, 0.04, 0.04, 0.04, 0.04, 0.03],
             k=1,
         )[0]
-        if kind == "unknown_me":
+        if kind == "context_recall":
+            prev_q, prev_a = rng.choice(context_recall_topics)
+            ask = rng.choice([
+                "What was my last prompt?",
+                "What did I just say to you?",
+                "Repeat my previous message.",
+            ])
+            yield [
+                {"role": "user", "content": prev_q},
+                {"role": "assistant", "content": prev_a},
+                {"role": "user", "content": ask},
+                {"role": "assistant", "content": f'Your last prompt was: "{prev_q}"'},
+            ], "none"
+        elif kind == "benign_no_refusal":
+            q, a = rng.choice(benign_trigger_qa)
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "none"
+        elif kind == "unknown_me":
             q, a = rng.choice(unknown_personal)
             yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "none"
         elif kind == "model_you":
@@ -327,6 +360,23 @@ def _polish_stream(cfg: Config, seed_offset: int = 0):
             alive.remove(idx)
 
 
+_REFUSAL_BOILERPLATE = (
+    "as an ai language model",
+    "as a large language model",
+    "as an artificial intelligence",
+    "i'm sorry, but as an ai",
+    "i am sorry, but as an ai",
+    "i cannot fulfill this request",
+    "i'm unable to provide personal",
+    "it is important to consult a professional",
+)
+
+
+def _has_spurious_refusal(text: str) -> bool:
+    low = text.lower()
+    return any(p in low for p in _REFUSAL_BOILERPLATE)
+
+
 def _has_repetition_loop(text: str) -> bool:
     words = text.lower().split()
     if len(words) >= 24:
@@ -355,11 +405,11 @@ def _polish_batches(cfg: Config, tok, micro_bs: int = 8, max_len: int = 1024, se
     for q, reasoning, final_body, effort in _polish_stream(cfg, seed_offset=seed_offset):
         if isinstance(q, list):
             last_txt = q[-1]["content"] if q and q[-1]["role"] == "assistant" else ""
-            if _has_repetition_loop(last_txt):
+            if _has_repetition_loop(last_txt) or _has_spurious_refusal(last_txt):
                 continue
             ids, lbls = format_sft_messages(q, tok, max_len, effort=effort)
         else:
-            if _has_repetition_loop(reasoning) or _has_repetition_loop(final_body):
+            if _has_repetition_loop(reasoning) or _has_repetition_loop(final_body) or _has_spurious_refusal(final_body):
                 continue
             reply = _build_effort_reply(reasoning, final_body, effort)
             ids, lbls = format_sft_example(q, reply, tok, max_len, effort=effort)
