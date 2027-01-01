@@ -468,9 +468,10 @@ def load_model_checkpoint(path: str, model: Model, device: torch.device) -> None
     payload = torch.load(path, map_location=device, weights_only=False)
     state = payload["model"] if isinstance(payload, dict) and "model" in payload else payload
     clean = _strip_compile_prefix(state)
-    if model.mtp is None:
+    has_mtp = getattr(model, "mtp", None) is not None
+    if not has_mtp:
         clean = {k: v for k, v in clean.items() if not k.startswith("mtp.")}
-    model.load_state_dict(clean, strict=model.mtp is not None)
+    model.load_state_dict(clean, strict=has_mtp)
     if getattr(model.cfg, "tie_embeddings", True):
         model.lm_head.weight = model.tok_emb.weight
 
