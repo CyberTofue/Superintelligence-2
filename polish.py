@@ -323,15 +323,15 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
 
 def _polish_stream(cfg: Config, seed_offset: int = 0):
     sources = [
-        ("perspective_hygiene", 0.45, lambda: _perspective_and_hygiene_stream(cfg, seed_offset)),
-        ("gsm8k", 0.08, lambda: _gsm8k_sft_stream(cfg, seed_offset + 11)),
-        ("math", 0.07, lambda: _math_sft_stream(cfg, seed_offset + 23)),
-        ("openmath2", 0.04, lambda: _openmath2_sft_stream(cfg, seed_offset + 37)),
-        ("metamath", 0.04, lambda: _metamath_sft_stream(cfg, seed_offset + 43)),
+        ("perspective_hygiene", 0.15, lambda: _perspective_and_hygiene_stream(cfg, seed_offset)),
+        ("gsm8k", 0.22, lambda: _gsm8k_sft_stream(cfg, seed_offset + 11)),
+        ("math", 0.15, lambda: _math_sft_stream(cfg, seed_offset + 23)),
+        ("openmath2", 0.10, lambda: _openmath2_sft_stream(cfg, seed_offset + 37)),
+        ("metamath", 0.08, lambda: _metamath_sft_stream(cfg, seed_offset + 43)),
         ("sciq", 0.08, lambda: _sciq_sft_stream(cfg, seed_offset + 59)),
-        ("arc", 0.05, lambda: _arc_sft_stream(cfg, seed_offset + 71)),
-        ("smoltalk_everyday", 0.11, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_EVERYDAY_SOURCE, cfg, seed_offset + 89)),
-        ("smoltalk_openhermes", 0.08, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_OPENHERMES_SOURCE, cfg, seed_offset + 107)),
+        ("arc", 0.06, lambda: _arc_sft_stream(cfg, seed_offset + 71)),
+        ("smoltalk_everyday", 0.09, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_EVERYDAY_SOURCE, cfg, seed_offset + 89)),
+        ("smoltalk_openhermes", 0.07, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_OPENHERMES_SOURCE, cfg, seed_offset + 107)),
     ]
     rng = random.Random(cfg.seed + seed_offset + 701)
     iters = [None] * len(sources)
@@ -436,11 +436,11 @@ def _unlikelihood_repeat_loss(logits: torch.Tensor, input_ids: torch.Tensor, tar
 def run_polish(
     cfg: Config | None = None,
     checkpoint: str | None = None,
-    steps: int = 240,
-    lr: float = 1.2e-5,
-    min_lr: float = 1e-6,
-    kl_coef: float = 0.08,
-    ul_coef: float = 0.10,
+    steps: int = 80,
+    lr: float = 3e-6,
+    min_lr: float = 3e-7,
+    kl_coef: float = 0.30,
+    ul_coef: float = 0.0,
     micro_bs: int = 8,
     grad_accum: int = 4,
     max_len: int = 1024,
