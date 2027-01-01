@@ -101,12 +101,12 @@ class Config:
     opd_save_interval: int = 100
     opd_output: str = "checkpoints/opd/latest.pt"
 
-    grpo_steps: int = 1200
+    grpo_steps: int = 600
     grpo_prompts_per_step: int = 4
     grpo_group_size: int = 8
     grpo_lr: float = 8e-6
     grpo_min_lr: float = 8e-7
-    grpo_warmup_steps: int = 60
+    grpo_warmup_steps: int = 30
     grpo_kl_coef: float = 0.001
     grpo_clip_eps: float = 0.2
     grpo_clip_eps_high: float = 0.28
@@ -116,12 +116,12 @@ class Config:
     grpo_format_reward: float = 0.0
     grpo_budget_penalty: float = 0.15
     grpo_low_budget: int = 256
-    grpo_medium_budget: int = 640
-    grpo_high_budget: int = 1536
-    grpo_max_new_tokens: int = 1024
+    grpo_medium_budget: int = 512
+    grpo_high_budget: int = 768
+    grpo_max_new_tokens: int = 768
     grpo_temperature: float = 0.85
     grpo_max_resample_factor: int = 8
-    grpo_rollout_prompts: int = 16
+    grpo_rollout_prompts: int = 8
     grpo_eval_interval: int = 100
     grpo_eval_samples: int = 64
     grpo_gsm8k_weight: float = 0.55
