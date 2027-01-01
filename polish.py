@@ -83,10 +83,39 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
         ("summarize", "benchmark report"),
         ("status", "worker-1"),
     ]
+    impossible_qs = [
+        ("What number am I thinking of right now?", "I can't read your mind, so I don't know what number you're thinking of."),
+        ("What will I have for dinner tomorrow?", "I can't predict what you'll eat tomorrow - you haven't told me!"),
+        ("Can you see my screen right now?", "No, I can't see your screen unless you paste the text here."),
+        ("Did you receive the file I emailed you?", "No, I don't have access to your email or external files unless you paste them here."),
+        ("What is the weather outside my window right now?", "I don't know your location or have live weather access."),
+    ]
+    logic_pairs = [
+        ("A is taller than B, and B is taller than C. Who is the shortest?", "Ordering from tallest to shortest: A > B > C, so C is the shortest.", "C"),
+        ("Maya is older than Sam, and Liam is older than Maya. Who is the oldest?", "Ordering from oldest to youngest: Liam > Maya > Sam, so Liam is the oldest.", "Liam"),
+        ("What does True and False evaluate to in Python?", "Logical AND requires both sides to be True. Since one side is False, the result is False.", "False"),
+        ("What does True or False evaluate to in Python?", "Logical OR returns True if at least one side is True. Result: True.", "True"),
+        ("In Python, what is len([10, 20, 30, 40])?", "The list has 4 elements: 10, 20, 30, 40. So len returns 4.", "4"),
+    ]
     while True:
         kind = rng.choices(
-            ["unknown_me", "model_you", "name_memory", "pronoun_swap", "greeting", "one_word", "json_only", "negation_trap", "carry_arith"],
-            weights=[0.16, 0.12, 0.16, 0.14, 0.06, 0.08, 0.08, 0.10, 0.10],
+            [
+                "unknown_me",
+                "model_you",
+                "name_memory",
+                "pronoun_swap",
+                "role_correction",
+                "system_rules",
+                "format_strict",
+                "impossible_honest",
+                "greeting",
+                "one_word",
+                "json_only",
+                "negation_trap",
+                "carry_arith",
+                "logic_short",
+            ],
+            weights=[0.11, 0.08, 0.11, 0.10, 0.07, 0.09, 0.09, 0.06, 0.04, 0.05, 0.05, 0.06, 0.05, 0.04],
             k=1,
         )[0]
         if kind == "unknown_me":
@@ -118,6 +147,78 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
                     {"role": "user", "content": ask_me},
                     {"role": "assistant", "content": ans_me},
                 ], "none"
+        elif kind == "role_correction":
+            n1, n2 = rng.sample(user_names, 2)
+            city = rng.choice(cities)
+            yield [
+                {"role": "user", "content": f"Hi, I'm {n1} from {city}."},
+                {"role": "assistant", "content": f"Hi {n1}! Nice to meet you."},
+                {"role": "user", "content": f"Sorry, I mistyped - my name is actually {n2}, not {n1}. Who am I and where am I from?"},
+                {"role": "assistant", "content": f"Got it, sorry for the mix-up! You're {n2}, and you're from {city}."},
+            ], "none"
+        elif kind == "system_rules":
+            rule_kind = rng.choice(["suffix", "lowercase", "bullet3", "concise"])
+            if rule_kind == "suffix":
+                word = rng.choice(["Done.", "END", "OK."])
+                q, base_a = rng.choice([
+                    ("What is 5 + 7?", "5 + 7 = 12."),
+                    ("Name one planet.", "Mars."),
+                    ("What color is the sky on a clear day?", "Blue."),
+                ])
+                yield [
+                    {"role": "system", "content": f"Always end your response with exactly: {word}"},
+                    {"role": "user", "content": q},
+                    {"role": "assistant", "content": f"{base_a} {word}"},
+                ], "none"
+            elif rule_kind == "lowercase":
+                q, a = rng.choice([
+                    ("What is the capital of Germany?", "berlin"),
+                    ("Say hello politely.", "hello, how can i help you today?"),
+                    ("What is 3 times 4?", "12"),
+                ])
+                yield [
+                    {"role": "system", "content": "Always respond in lowercase only."},
+                    {"role": "user", "content": q},
+                    {"role": "assistant", "content": a},
+                ], "none"
+            elif rule_kind == "bullet3":
+                topic, items = rng.choice([
+                    ("primary colors", ["Red", "Blue", "Yellow"]),
+                    ("states of matter", ["Solid", "Liquid", "Gas"]),
+                    ("programming languages", ["Python", "Rust", "C++"]),
+                ])
+                ans = "\n".join(f"- {it}" for it in items)
+                yield [
+                    {"role": "system", "content": "Reply using exactly 3 bullet points and no extra text."},
+                    {"role": "user", "content": f"List 3 {topic}."},
+                    {"role": "assistant", "content": ans},
+                ], "none"
+            else:
+                q, a = rng.choice([
+                    ("Explain gravity simply.", "Gravity is the force that pulls objects with mass toward each other."),
+                    ("Why do we sleep?", "Sleep lets the brain process memories and the body recover energy."),
+                ])
+                yield [
+                    {"role": "system", "content": "Answer in one short sentence only."},
+                    {"role": "user", "content": q},
+                    {"role": "assistant", "content": a},
+                ], "none"
+        elif kind == "format_strict":
+            fq, fa = rng.choice([
+                ("Return ONLY the number (no words): What is 9 * 8?", "72"),
+                ("Answer Yes or No only: Is water wet at room temperature?", "Yes"),
+                ("Answer Yes or No only: Is 12 an odd number?", "No"),
+                ("Reply with the letter only (A, B, or C): Which is largest? A. 4  B. 9  C. 2", "B"),
+                ("List exactly 2 animals separated by a comma, nothing else.", "cat, dog"),
+                ("In one sentence with no markdown, say what Python is.", "Python is a high-level programming language known for readability and versatility."),
+            ])
+            yield [{"role": "user", "content": fq}, {"role": "assistant", "content": fa}], "none"
+        elif kind == "impossible_honest":
+            q, a = rng.choice(impossible_qs)
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": a}], "none"
+        elif kind == "logic_short":
+            q, r, a = rng.choice(logic_pairs)
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": f"<think>\n{r}\n</think>\n\n{a}"}], "low"
         elif kind == "pronoun_swap":
             name = rng.choice(user_names)
             city = rng.choice(cities)
@@ -189,14 +290,14 @@ def _perspective_and_hygiene_stream(cfg: Config, seed_offset: int = 0):
 
 def _polish_stream(cfg: Config, seed_offset: int = 0):
     sources = [
-        ("perspective_hygiene", 0.40, lambda: _perspective_and_hygiene_stream(cfg, seed_offset)),
+        ("perspective_hygiene", 0.45, lambda: _perspective_and_hygiene_stream(cfg, seed_offset)),
         ("gsm8k", 0.08, lambda: _gsm8k_sft_stream(cfg, seed_offset + 11)),
         ("math", 0.07, lambda: _math_sft_stream(cfg, seed_offset + 23)),
-        ("openmath2", 0.05, lambda: _openmath2_sft_stream(cfg, seed_offset + 37)),
-        ("metamath", 0.05, lambda: _metamath_sft_stream(cfg, seed_offset + 43)),
-        ("sciq", 0.09, lambda: _sciq_sft_stream(cfg, seed_offset + 59)),
-        ("arc", 0.06, lambda: _arc_sft_stream(cfg, seed_offset + 71)),
-        ("smoltalk_everyday", 0.12, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_EVERYDAY_SOURCE, cfg, seed_offset + 89)),
+        ("openmath2", 0.04, lambda: _openmath2_sft_stream(cfg, seed_offset + 37)),
+        ("metamath", 0.04, lambda: _metamath_sft_stream(cfg, seed_offset + 43)),
+        ("sciq", 0.08, lambda: _sciq_sft_stream(cfg, seed_offset + 59)),
+        ("arc", 0.05, lambda: _arc_sft_stream(cfg, seed_offset + 71)),
+        ("smoltalk_everyday", 0.11, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_EVERYDAY_SOURCE, cfg, seed_offset + 89)),
         ("smoltalk_openhermes", 0.08, lambda: _smoltalk_sft_stream(_SFT_SMOLTALK2_OPENHERMES_SOURCE, cfg, seed_offset + 107)),
     ]
     rng = random.Random(cfg.seed + seed_offset + 701)
@@ -285,7 +386,7 @@ def _unlikelihood_repeat_loss(logits: torch.Tensor, input_ids: torch.Tensor, tar
 def run_polish(
     cfg: Config | None = None,
     checkpoint: str | None = None,
-    steps: int = 180,
+    steps: int = 240,
     lr: float = 1.2e-5,
     min_lr: float = 1e-6,
     kl_coef: float = 0.08,
