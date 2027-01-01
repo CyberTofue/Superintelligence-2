@@ -87,12 +87,12 @@ class Config:
     sft_output: str = "checkpoints/sft/latest.pt"
 
     opd_teacher_model: str | None = "Qwen/Qwen3-8B"
-    opd_steps: int = 1200
+    opd_steps: int = 400
     opd_prompts_per_step: int = 4
     opd_group_size: int = 4
     opd_lr: float = 8e-6
     opd_min_lr: float = 8e-7
-    opd_warmup_steps: int = 60
+    opd_warmup_steps: int = 25
     opd_kl_coef: float = 0.0
     opd_adv_clip: float = 5.0
     opd_max_new_tokens: int = 1024
@@ -101,12 +101,12 @@ class Config:
     opd_save_interval: int = 100
     opd_output: str = "checkpoints/opd/latest.pt"
 
-    grpo_steps: int = 2500
+    grpo_steps: int = 1200
     grpo_prompts_per_step: int = 4
     grpo_group_size: int = 8
     grpo_lr: float = 8e-6
     grpo_min_lr: float = 8e-7
-    grpo_warmup_steps: int = 125
+    grpo_warmup_steps: int = 60
     grpo_kl_coef: float = 0.001
     grpo_clip_eps: float = 0.2
     grpo_clip_eps_high: float = 0.28
