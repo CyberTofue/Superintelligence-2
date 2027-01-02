@@ -240,6 +240,25 @@ python main.py
 torchrun --nproc_per_node=8 main.py
 ```
 
+## Serving
+
+### llama.cpp
+
+Pre-quantized GGUF weights (`F16`, `Q8_0`, `Q4_K_M`) are available at [plasmova/Superintelligence-2-GGUF](https://huggingface.co/plasmova/Superintelligence-2-GGUF). Because Superintelligence 2 uses a custom architecture (`ReasoningLMForCausalLM` with `BlockAttnRes`), run them with the [`superintelligence`](https://github.com/CyberTofue/llama.cpp/tree/superintelligence) branch of `llama.cpp`:
+
+```bash
+git clone -b superintelligence https://github.com/CyberTofue/llama.cpp.git
+cd llama.cpp
+cmake -B build && cmake --build build --config Release -j
+./build/bin/llama-cli -hf plasmova/Superintelligence-2-GGUF:Q8_0 -sys "Reasoning effort: medium"
+```
+
+For an OpenAI-compatible API and web UI:
+
+```bash
+./build/bin/llama-server -hf plasmova/Superintelligence-2-GGUF:Q8_0 --port 8080 -c 4096
+```
+
 ## Export
 
 ```bash
