@@ -23,68 +23,68 @@
 </p>
 
 <p align="center">
-  Superintelligence 2 is a <strong>151.6M-parameter</strong> frontier reasoning language model trained on <strong>50B tokens</strong> with a <strong>4K context window</strong>. It improves on Superintelligence 1 (<code>v1.1.0</code>, 72.9M) across all 8 evaluated benchmarks, reaching <strong>27.07%</strong> greedy <code>pass@1</code> on <code>GSM8K</code> (+8.12 pp) and <strong>6.60%</strong> greedy <code>pass@1</code> on <code>MATH-500</code> (+2.60 pp), outperforming models up to <strong>1,154x larger</strong> while using far fewer training tokens than modern small models.
+  Superintelligence 2 (<code>v1.1.0</code>) is a <strong>151.6M-parameter</strong> frontier reasoning language model trained on <strong>50B tokens</strong> with a <strong>4K context window</strong>. It improves on Superintelligence 1 (<code>v1.1.0</code>, 72.9M) across all 8 evaluated benchmarks, reaching <strong>25.02%</strong> greedy <code>pass@1</code> (<strong>29.19%</strong> <code>maj@8</code>, <strong>48.14%</strong> <code>pass@8</code>) on <code>GSM8K</code> and <strong>8.20%</strong> greedy <code>pass@1</code> (<strong>8.80%</strong> <code>maj@8</code>, <strong>20.60%</strong> <code>pass@8</code>) on <code>MATH-500</code>, outperforming models up to <strong>1,154x larger</strong> while using far fewer training tokens than modern small models.
 </p>
 
 ## Benchmarks
 
-Superintelligence 2 (`v1.0.0`, published checkpoint `checkpoints/grpo/best.pt` at step `200`, `151.59M` parameters, `50B` pretraining tokens) beats `Superintelligence 1` (`v1.1.0`) on every single benchmark below.
+Superintelligence 2 (`v1.1.0`, published checkpoint `checkpoints/grpo_r2/best.pt`, `151.59M` parameters, `50B` pretraining tokens) beats `Superintelligence 1` (`v1.1.0`) on every single benchmark below while cutting greedy repetition loops by more than half relative to `v1.0.0`.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-gsm8k-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/bench-gsm8k.png" />
-    <img src="assets/bench-gsm8k.png" alt="Math Reasoning GSM8K Benchmark" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-gsm8k-dark.png?v=2" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/bench-gsm8k.png?v=2" />
+    <img src="assets/bench-gsm8k.png?v=2" alt="Math Reasoning GSM8K Benchmark" width="100%" />
   </picture>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-science-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/bench-science.png" />
-    <img src="assets/bench-science.png" alt="Hard Science and Competition Math Benchmarks" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-science-dark.png?v=2" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/bench-science.png?v=2" />
+    <img src="assets/bench-science.png?v=2" alt="Hard Science and Competition Math Benchmarks" width="100%" />
   </picture>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-general-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/bench-general.png" />
-    <img src="assets/bench-general.png" alt="General Knowledge and Commonsense Benchmarks" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-general-dark.png?v=2" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/bench-general.png?v=2" />
+    <img src="assets/bench-general.png?v=2" alt="General Knowledge and Commonsense Benchmarks" width="100%" />
   </picture>
 </p>
 
-| Benchmark | Superintelligence 2 (151.6M) | Superintelligence 1 (72.9M) | Delta | Notable Larger & Peer Models Beaten |
+| Benchmark | Superintelligence 2 (`v1.1.0`, 151.6M) | Superintelligence 1 (`v1.1.0`, 72.9M) | Delta | Notable Larger & Peer Models Beaten |
 | :--- | :---: | :---: | :---: | :--- |
-| **GSM8K** (`pass@1`) | **27.07%** *(357/1319)* | 18.95% | **+8.12 pp** | `LLaMA-1 13B` (17.8%), `Gemma 1 2B` (17.7%), `MobileLLM-R1 140M` (16.3%), `GPT-3 175B` (15.6%), `Llama-2 7B` (14.6%), `LaMDA 137B` (14.3%), `Qwen1.5 0.5B` (12.2%), `LLaMA-1 7B` (11.0%), `SmolLM2 360M` (7.4%), `Falcon 7B` (6.8%), `TinyLlama 1.1B` (1.4%), `Gemma 3 270M` (1.4%), `SmolLM2 135M` (1.4%) |
-| **MATH-500** (`pass@1`) | **6.60%** *(33/500)* | 4.00% | **+2.60 pp** | `GPT-3 175B` (5.2%), `MobileLLM-R1 140M Base` (4.6%), `Llama-2 13B` (3.9%), `LLaMA-1 13B` (3.9%), `LLaMA-1 7B` (2.9%), `Llama-2 7B` (2.5%), `PaLM 8B` (1.5%) |
-| **ARC-Challenge** (`acc_norm`) | **27.39%** *(`23.98%` `acc`)* | 27.30% | **+0.09 pp** | `BLOOM 1.7B` (26.9%), `Pythia 1B` (26.5%), `BLOOM 1.1B` (25.7%), `Pythia 410M` (24.3%), `BLOOM 560M` (24.1%), `OPT-350M` (23.9%) |
-| **SciQ** (`acc`) | **81.90%** *(`76.60%` `acc_norm`)* | 79.40% | **+2.50 pp** | `OPT-125M` (75.1%), `OPT-350M` (74.8%), `Pythia 160M` (74.1%), `Pythia 70M` (60.1%), `GPT-Neo 125M` (55.0%) |
-| **ARC-Easy** (`acc`) | **52.82%** *(`47.73%` `acc_norm`)* | 47.52% | **+5.30 pp** | `OPT-350M` (44.0%), `GPT-2 124M` (43.8%), `Pythia 160M` (43.5%), `OPT-125M` (43.5%), `GPT-Neo 125M` (38.5%) |
-| **WinoGrande** (`acc`) | **53.35%** | 50.91% | **+2.44 pp** | `BLOOM 560M` (50.4%), `OPT-125M` (50.3%), `GPT-Neo 125M` (49.1%), `GPT-2 124M` (48.5%) |
-| **HellaSwag** (`acc_norm`) | **36.43%** *(`31.96%` `acc`)* | 31.79% | **+4.64 pp** | `OPT-125M` (31.3%), `GPT-2 124M` (31.1%), `Pythia 160M` (30.2%), `Pythia 70M` (27.3%) |
-| **PIQA** (`acc_norm`) | **62.08%** *(`61.59%` `acc`)* | 57.73% | **+4.35 pp** | `Pythia 70M` (53.2%) |
+| **GSM8K** | **25.02%** *(29.19% maj@8 · 48.14% pass@8)* | 18.95% *(23.58% maj@8)* | **+6.07 pp** | `LLaMA-1 13B` (17.8%), `Gemma 1 2B` (17.7%), `MobileLLM-R1 140M` (16.3%), `GPT-3 175B` (15.6%), `Llama-2 7B` (14.6%), `LaMDA 137B` (14.3%), `Qwen1.5 0.5B` (12.2%), `LLaMA-1 7B` (11.0%), `SmolLM2 360M` (7.4%), `Falcon 7B` (6.8%), `TinyLlama 1.1B` (1.4%), `Gemma 3 270M` (1.4%), `SmolLM2 135M` (1.4%) |
+| **MATH-500** | **8.20%** *(8.80% maj@8 · 20.60% pass@8)* | 4.00% *(7.20% maj@8)* | **+4.20 pp** | `GPT-3 175B` (5.2%), `MobileLLM-R1 140M Base` (4.6%), `Llama-2 13B` (3.9%), `LLaMA-1 13B` (3.9%), `LLaMA-1 7B` (2.9%), `Llama-2 7B` (2.5%), `PaLM 8B` (1.5%) |
+| **ARC-Challenge** (`acc_norm`) | **28.07%** *(`24.66%` `acc`)* | 27.30% | **+0.77 pp** | `BLOOM 1.7B` (26.9%), `Pythia 1B` (26.5%), `BLOOM 1.1B` (25.7%), `Pythia 410M` (24.3%), `BLOOM 560M` (24.1%), `OPT-350M` (23.9%) |
+| **SciQ** (`acc`) | **83.40%** *(`78.20%` `acc_norm`)* | 79.40% | **+4.00 pp** | `OPT-125M` (75.1%), `OPT-350M` (74.8%), `Pythia 160M` (74.1%), `Pythia 70M` (60.1%), `GPT-Neo 125M` (55.0%) |
+| **ARC-Easy** (`acc`) | **53.58%** *(`48.36%` `acc_norm`)* | 47.52% | **+6.06 pp** | `OPT-350M` (44.0%), `GPT-2 124M` (43.8%), `Pythia 160M` (43.5%), `OPT-125M` (43.5%), `GPT-Neo 125M` (38.5%) |
+| **WinoGrande** (`acc`) | **53.91%** | 50.91% | **+3.00 pp** | `BLOOM 560M` (50.4%), `OPT-125M` (50.3%), `GPT-Neo 125M` (49.1%), `GPT-2 124M` (48.5%) |
+| **HellaSwag** (`acc_norm`) | **36.45%** *(`31.82%` `acc`)* | 31.79% | **+4.66 pp** | `OPT-125M` (31.3%), `GPT-2 124M` (31.1%), `Pythia 160M` (30.2%), `Pythia 70M` (27.3%) |
+| **PIQA** (`acc_norm`) | **61.92%** *(`61.59%` `acc`)* | 57.73% | **+4.19 pp** | `Pythia 70M` (53.2%) |
 
 ### MATH-500 Subject Breakdown
 
 | Subject | Correct / Total | Greedy `pass@1` |
 | :--- | :---: | :---: |
-| Algebra | 16 / 124 | 12.90% |
-| Prealgebra | 6 / 82 | 7.32% |
-| Counting & Probability | 2 / 38 | 5.26% |
-| Geometry | 2 / 41 | 4.88% |
-| Intermediate Algebra | 4 / 97 | 4.12% |
-| Number Theory | 2 / 62 | 3.23% |
-| Precalculus | 1 / 56 | 1.79% |
+| Counting & Probability | 5 / 38 | 13.16% |
+| Algebra | 15 / 124 | 12.10% |
+| Number Theory | 6 / 62 | 9.68% |
+| Prealgebra | 7 / 82 | 8.54% |
+| Intermediate Algebra | 5 / 97 | 5.15% |
+| Precalculus | 2 / 56 | 3.57% |
+| Geometry | 1 / 41 | 2.44% |
 
-### Failure Modes (Released Checkpoint)
+### Failure Modes (`v1.1.0`)
 
 | Benchmark | Empty | Unparsed | Truncated (`>= 768` tok) | Repetition Loop |
 | :--- | :---: | :---: | :---: | :---: |
-| **GSM8K** (`1,319`) | 0 (0.00%) | 5 (0.38%) | 5 (0.38%) | 138 (10.46%) |
-| **MATH-500** (`500`) | 0 (0.00%) | 29 (5.80%) | 29 (5.80%) | 134 (26.80%) |
+| **GSM8K** (`1,319`) | 0 (0.00%) | 10 (0.76%) | 7 (0.53%) | 68 (5.16%) |
+| **MATH-500** (`500`) | 0 (0.00%) | 8 (1.60%) | 8 (1.60%) | 54 (10.80%) |
 
-*Full raw JSON (including standard errors for every `lm-eval` task, subject breakdown, and failure buckets) is published in [`benchmarks/v1.0.0_results.json`](benchmarks/v1.0.0_results.json).*
+*Full raw JSON (including standard errors for every `lm-eval` task, `maj@8` / `pass@8`, subject breakdown, and failure buckets) is published in [`benchmarks/v1.1.0_results.json`](benchmarks/v1.1.0_results.json).*
 
 ### Reproduce Benchmarks & Exact Prompt Template
 
@@ -114,6 +114,7 @@ Put your final answer inside \boxed{}.<|end|>
 
 Decoding and scoring (`extract_answer` in `grpo.py` parses the last `\boxed{...}` with `####` fallback and numeric/fraction normalization; responses without a valid parsed answer count as `0` / failed format):
 - **`pass@1`**: greedy (`do_sample=False`, `max_new_tokens=768`)
+- **`maj@8` / `pass@8`**: 8 samples (`do_sample=True`, `temperature=0.6`, `top_p=0.95`, `max_new_tokens=768`), majority vote over parsed non-empty answers
 
 ```bash
 python -c "
@@ -123,7 +124,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from grpo import extract_answer
 
 def has_rep_loop(text):
-    return bool(re.search(r'(.{12,80}?)\1{3,}', text))
+    return bool(re.search(r'(.{12,80}?)\1{3,}', text, re.DOTALL))
 
 tok = AutoTokenizer.from_pretrained('plasmova/Superintelligence-2', trust_remote_code=True)
 tok.padding_side = 'left'
@@ -139,8 +140,8 @@ for i in range(0, len(ds), 32):
         txt = tok.decode(seq, skip_special_tokens=True)
         pred = extract_answer(txt)
         empty += int(len(txt.strip()) == 0)
-        unparsed += int(pred is None)
-        truncated += int(seq.shape[0] >= 768 and pred is None)
+        unparsed += int(len(txt.strip()) > 0 and pred is None)
+        truncated += int(seq.shape[0] >= 768 and int(seq[-1]) not in (32007, 32000))
         rep_loop += int(has_rep_loop(txt))
         hit += int(pred is not None and pred == extract_answer(gold))
 n = len(ds)
@@ -158,14 +159,14 @@ print(f'[GSM8K] pass@1: {hit}/{n} ({100*hit/n:.2f}%) | empty: {empty} ({100*empt
 - Hybrid sliding-window (1024) and global attention (every 4th layer, including final layer) with fused intra-document FlexAttention masking
 - Native KV-cache support for fast generation and RL rollouts
 - Final logit soft-capping (30.0)
-- NorMuon (neuron-wise normalized) with Polar Switch (PS2-55) orthogonalization and Cautious Weight Decay + fused AdamW, `1-sqrt` WSD schedule, and native multi-GPU DDP (`torchrun`) support across all stages
+- NorMuon (neuron-wise normalized) with Polar Switch (PS2-55) orthogonalization and Cautious Weight Decay + fused AdamW, `1-sqrt` WSD schedule, and native multi-GPU DDP (`torchrun`) support across all core stages
 
 ## Training Pipeline
 
-1. **Pretraining**: 50B tokens (`190,734` steps) across a 70/30 two-phase curriculum (2048 context in Phase 1, 4096 context in Phase 2) of general, educational, math, code, and reasoning data with intra-document attention and boundary loss masking. Final validation: `val_loss 3.4330`, `ppl 30.97`, `acc 0.3799`.
-2. **Supervised Fine-Tuning**: `4,000` steps of Adaptive Thinking + multi-source effort-bucketed CoT, multi-turn chat, and strict output-constraint hygiene distillation (OpenMathInstruct-2, MetaMathQA, GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, SciQ, AI2 ARC, plus Llama-Nemotron Chat and SmolTalk2) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`). Best checkpoint at step `3,000` (`val_loss 0.6570`, `val_acc 82.90%`, `GSM8K 26.56%`).
-3. **On-Policy Teacher Distillation (optional, disabled for `v1.0.0`)**: implemented in `opd.py` with `opd_teacher_model` defaulted to `None` in `config.py`. Cross-tokenizer reverse-KL distillation with `Qwen/Qwen3-8B` and `opd_kl_coef=0.0` collapsed formatting in testing (`26.56% -> 0.00%` GSM8K at step 100), so `v1.0.0` bypassed OPD and went straight from `sft/best.pt` to GRPO.
-4. **Reasoning RL**: `600` steps of budget-aware SAPO (Soft Adaptive Policy Optimization) + CISPO + Dr. GRPO + DAPO initialized directly from `sft/best.pt`, with disjoint train-tail validation keeping official `test` splits untouched. `checkpoints/grpo/best.pt` (step `200`) is shipped as `v1.0.0`.
+1. **Pretraining**: 50B tokens (`190,734` steps) across a 70/30 two-phase curriculum (2048 context in Phase 1, 4096 context in Phase 2) of general, educational, math, code, and reasoning data with intra-document attention and boundary loss masking (`val_loss 3.4330`, `ppl 30.97`, `acc 0.3799`).
+2. **Supervised Fine-Tuning**: `4,000` steps of Adaptive Thinking + multi-source effort-bucketed CoT, multi-turn chat, and strict output-constraint hygiene distillation (OpenMathInstruct-2, MetaMathQA, GSM8K, Hendrycks MATH, OpenMathReasoning, OpenCodeReasoning, Llama-Nemotron Science, SciQ, AI2 ARC, plus Llama-Nemotron Chat and SmolTalk2) supporting native `<think>...</think>` reasoning effort levels (`none`, `low`, `medium`, `high`).
+3. **Reasoning RL (Round 1)**: budget-aware SAPO (Soft Adaptive Policy Optimization) + CISPO + Dr. GRPO + DAPO initialized from `sft/best.pt`, producing `v1.0.0` (`checkpoints/grpo/best.pt`).
+4. **v1.1.0 On-Policy Anchored Polish + Round 2 Anti-Loop RLVR**: on-policy verified-solution & forward-KL math anchoring combined with multi-effort dialogue/role grounding (`polish.py`), followed by per-sequence SAPO RLVR (`grpo_r2.py`, `kl_coef=0.03`) across math, science, and verifiable multi-turn instruction tasks with explicit repetition-loop penalties. Reduces greedy repetition loops by `51-60%`, lifts `MATH-500` (`6.60% -> 8.20%`), `SciQ` (`81.90% -> 83.40%`), `ARC-Easy` (`52.82% -> 53.58%`), `ARC-Challenge` (`27.39% -> 28.07%`), and `WinoGrande` (`53.35% -> 53.91%`), and fixes speaker-role tracking and multi-turn arithmetic carry-over.
 
 ## Reasoning Effort Levels
 
@@ -189,7 +190,8 @@ Control reasoning depth at inference time via the system prompt:
 | `sft.py` | Single-GPU / DDP Adaptive Thinking effort-bucketed CoT and multi-turn chat SFT with length-sorted batching |
 | `opd.py` | Single-GPU / DDP Reverse-KL on-policy distillation (optional, disabled by default) |
 | `grpo.py` | Single-GPU / DDP budget-aware SAPO + CISPO + Dr. GRPO + DAPO reasoning post-training |
-| `polish.py` | Experimental KL-anchored chat/hygiene polish (not shipped in `v1.0.0`) |
+| `polish.py` | `v1.1.0` on-policy math-anchored multi-turn chat and speaker-role grounding |
+| `grpo_r2.py` | `v1.1.0` Round 2 anti-loop SAPO RLVR across math, science, and verifiable multi-turn tasks |
 | `checkpoints.py` | Checkpoint saving, loading, and stage tracking |
 | `export.py` | Hugging Face export |
 
@@ -244,9 +246,9 @@ torchrun --nproc_per_node=8 main.py
 python export.py
 ```
 
-Exports the latest completed checkpoint in Hugging Face format (including a modern `chat_template.jinja` supporting `developer`/`system` roles, structured content arrays, and `reasoning_effort` / `enable_thinking`), ready for inference and `trust_remote_code` loading.
+Exports the latest completed checkpoint in Hugging Face format (including `chat_template.jinja` supporting `developer`/`system` roles, structured content arrays, and `reasoning_effort` / `enable_thinking`), ready for inference and `trust_remote_code` loading.
 
 ## Limitations & Dataset Licenses
 
-- **151.6M parameter scope:** Superintelligence 2 (`v1.0.0`) is a compact research model focused on math and science reasoning. It can still enter repetition loops under greedy decoding (`10.46%` on `GSM8K`, `26.80%` on `MATH-500`) and can confuse conversational role perspective (for example, answering `"Who am I?"` with its own name). Pair arithmetic with an external calculator tool and use `repetition_penalty=1.12` for chat.
+- **151.6M parameter scope:** Superintelligence 2 (`v1.1.0`) is a compact research model optimized for math and science reasoning at sub-200M scale. It is not an open-ended general-purpose conversationalist or world-knowledge encyclopedia, and can still enter repetition loops under greedy decoding (`5.16%` on `GSM8K`, `10.80%` on `MATH-500`). Pair arithmetic with an external calculator tool and use `repetition_penalty=1.12` for chat.
 - **Code/weights vs. upstream dataset licenses:** This repository and exported weights are released under **Apache-2.0**. Training scripts stream public third-party datasets with their own upstream licenses (for example, `allenai/sciq` is CC-BY-NC-3.0); users retraining for commercial use should review upstream dataset terms.

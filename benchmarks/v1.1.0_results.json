@@ -1,0 +1,103 @@
+{
+  "model": "plasmova/Superintelligence-2",
+  "version": "v1.1.0",
+  "checkpoint": "checkpoints/grpo_r2/best.pt (step 300)",
+  "parameters": 151590000,
+  "pretrain_tokens": 50000000000,
+  "context_length": 4096,
+  "vocab_size": 32064,
+  "tokenizer": "microsoft/Phi-3-mini-4k-instruct",
+  "dtype": "bfloat16",
+  "evaluated_at": "2027-01-02",
+  "reasoning": {
+    "gsm8k": {
+      "dataset": "openai/gsm8k",
+      "config": "main",
+      "split": "test",
+      "samples": 1319,
+      "decoding_pass_at_1": "greedy (do_sample=False, max_new_tokens=768)",
+      "decoding_maj_at_8": "8 samples (do_sample=True, temperature=0.6, top_p=0.95, max_new_tokens=768)",
+      "system_prompt": "Reasoning effort: medium",
+      "pass_at_1": 0.2502,
+      "correct": 330,
+      "maj_at_8": 0.2919,
+      "maj_at_8_correct": 385,
+      "pass_at_8": 0.4814,
+      "pass_at_8_correct": 635,
+      "empty": 0,
+      "unparsed": 10,
+      "truncated": 7,
+      "repetition_loop": 68,
+      "repetition_loop_rate": 0.0516
+    },
+    "math_500": {
+      "dataset": "HuggingFaceH4/MATH-500",
+      "split": "test",
+      "samples": 500,
+      "decoding_pass_at_1": "greedy (do_sample=False, max_new_tokens=768)",
+      "decoding_maj_at_8": "8 samples (do_sample=True, temperature=0.6, top_p=0.95, max_new_tokens=768)",
+      "system_prompt": "Reasoning effort: medium",
+      "pass_at_1": 0.082,
+      "correct": 41,
+      "maj_at_8": 0.088,
+      "maj_at_8_correct": 44,
+      "pass_at_8": 0.206,
+      "pass_at_8_correct": 103,
+      "empty": 0,
+      "unparsed": 8,
+      "truncated": 8,
+      "repetition_loop": 54,
+      "repetition_loop_rate": 0.108,
+      "by_subject": {
+        "Algebra": {"correct": 15, "total": 124, "pass_at_1": 0.121},
+        "Counting & Probability": {"correct": 5, "total": 38, "pass_at_1": 0.1316},
+        "Geometry": {"correct": 1, "total": 41, "pass_at_1": 0.0244},
+        "Intermediate Algebra": {"correct": 5, "total": 97, "pass_at_1": 0.0515},
+        "Number Theory": {"correct": 6, "total": 62, "pass_at_1": 0.0968},
+        "Prealgebra": {"correct": 7, "total": 82, "pass_at_1": 0.0854},
+        "Precalculus": {"correct": 2, "total": 56, "pass_at_1": 0.0357}
+      }
+    }
+  },
+  "lm_eval_harness": {
+    "command": "lm_eval --model hf --model_args pretrained=plasmova/Superintelligence-2,trust_remote_code=True,dtype=bfloat16 --tasks arc_easy,arc_challenge,hellaswag,piqa,winogrande,sciq --batch_size 64",
+    "num_fewshot": 0,
+    "seed": 0,
+    "results": {
+      "arc_easy": {
+        "acc": 0.5358,
+        "acc_stderr": 0.0102,
+        "acc_norm": 0.4836,
+        "acc_norm_stderr": 0.0103
+      },
+      "arc_challenge": {
+        "acc": 0.2466,
+        "acc_stderr": 0.0126,
+        "acc_norm": 0.2807,
+        "acc_norm_stderr": 0.0131
+      },
+      "hellaswag": {
+        "acc": 0.3182,
+        "acc_stderr": 0.0046,
+        "acc_norm": 0.3645,
+        "acc_norm_stderr": 0.0048
+      },
+      "piqa": {
+        "acc": 0.6159,
+        "acc_stderr": 0.0113,
+        "acc_norm": 0.6192,
+        "acc_norm_stderr": 0.0113
+      },
+      "winogrande": {
+        "acc": 0.5391,
+        "acc_stderr": 0.014
+      },
+      "sciq": {
+        "acc": 0.834,
+        "acc_stderr": 0.0118,
+        "acc_norm": 0.782,
+        "acc_norm_stderr": 0.0131
+      }
+    }
+  }
+}
