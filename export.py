@@ -229,6 +229,7 @@ def export_checkpoint(checkpoint_path: str, output_dir: str, save_tokenizer: boo
         "architectures": ["ReasoningLMForCausalLM"],
         "model_type": "reasoning_lm",
         "dtype": first_dtype,
+        "torch_dtype": first_dtype,
         "auto_map": {
             "AutoConfig": "modeling_reasoning_lm.ReasoningLMConfig",
             "AutoModelForCausalLM": "modeling_reasoning_lm.ReasoningLMForCausalLM",
@@ -265,6 +266,17 @@ def export_checkpoint(checkpoint_path: str, output_dir: str, save_tokenizer: boo
             chat_template_str = CHAT_TEMPLATE
             tok.chat_template = chat_template_str
             tok.save_pretrained(output_dir)
+            tok_cfg_path = os.path.join(output_dir, "tokenizer_config.json")
+            if os.path.exists(tok_cfg_path):
+                with open(tok_cfg_path, "r", encoding="utf-8") as tf:
+                    tok_cfg = json.load(tf)
+                if tok_cfg.get("tokenizer_class") == "TokenizersBackend":
+                    tok_cfg["tokenizer_class"] = "PreTrainedTokenizerFast"
+                if tok_cfg.get("backend") == "tokenizers":
+                    tok_cfg.pop("backend", None)
+                tok_cfg["model_max_length"] = int(merged["max_seq_len"])
+                with open(tok_cfg_path, "w", encoding="utf-8") as tf:
+                    json.dump(tok_cfg, tf, indent=2)
             if tok.bos_token_id is not None:
                 bos_id = int(tok.bos_token_id)
             if tok.eos_token_id is not None:
