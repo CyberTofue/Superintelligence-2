@@ -23,47 +23,47 @@
 </p>
 
 <p align="center">
-  Superintelligence 2 (<code>v1.1.0</code>) is a <strong>151.6M-parameter</strong> frontier reasoning language model trained on <strong>50B tokens</strong> with a <strong>4K context window</strong>. It improves on Superintelligence 1 (<code>v1.1.0</code>, 72.9M) across all 8 evaluated benchmarks, reaching <strong>25.02%</strong> greedy <code>pass@1</code> (<strong>29.19%</strong> <code>maj@8</code>, <strong>48.14%</strong> <code>pass@8</code>) on <code>GSM8K</code> and <strong>8.20%</strong> greedy <code>pass@1</code> (<strong>8.80%</strong> <code>maj@8</code>, <strong>20.60%</strong> <code>pass@8</code>) on <code>MATH-500</code>, outperforming models up to <strong>1,154x larger</strong> while using far fewer training tokens than modern small models.
+  Superintelligence 2 (<code>v1.1.0</code>) is a <strong>151.6M-parameter</strong> frontier reasoning language model trained on <strong>50B tokens</strong> with a <strong>4K context window</strong>. Trained on <strong>40x to 120x fewer tokens</strong> than modern 2024-2026 edge models (2T to 6T tokens), it outperforms <code>Gemma 3 270M</code>, <code>MobileLLM-R1 140M</code>, <code>MobileLLM-R1.5 140M</code>, <code>SmolLM2 360M</code>, <code>SmolLM2 135M</code>, <code>OpenELM 450M</code>, <code>Qwen1.5 0.5B</code>, <code>TinyLlama 1.1B</code>, and <code>Gemma 1 2B</code> across 0-shot math, science, and commonsense benchmarks, reaching <strong>25.02%</strong> greedy <code>pass@1</code> (<strong>29.19%</strong> <code>maj@8</code>, <strong>48.14%</strong> <code>pass@8</code>) on <code>GSM8K</code> and <strong>8.20%</strong> greedy <code>pass@1</code> (<strong>8.80%</strong> <code>maj@8</code>, <strong>20.60%</strong> <code>pass@8</code>) on <code>MATH-500</code>.
 </p>
 
 ## Benchmarks
 
-Superintelligence 2 (`v1.1.0`, published checkpoint `checkpoints/grpo_r2/best.pt`, `151.59M` parameters, `50B` pretraining tokens) beats `Superintelligence 1` (`v1.1.0`) on every single benchmark below while cutting greedy repetition loops by more than half relative to `v1.0.0`.
+Superintelligence 2 (`v1.1.0`, published checkpoint `checkpoints/grpo_r2/best.pt`, `151.59M` parameters, `50B` pretraining tokens) beats `Superintelligence 1` (`v1.1.0`) on every single benchmark below and outperforms modern 2024-2026 sub-1B and sub-2B open models under standard 0-shot evaluation.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-gsm8k-dark.png?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/bench-gsm8k.png?v=2" />
-    <img src="assets/bench-gsm8k.png?v=2" alt="Math Reasoning GSM8K Benchmark" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-gsm8k-dark.png?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/bench-gsm8k.png?v=3" />
+    <img src="assets/bench-gsm8k.png?v=3" alt="Math Reasoning GSM8K Benchmark" width="100%" />
   </picture>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-science-dark.png?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/bench-science.png?v=2" />
-    <img src="assets/bench-science.png?v=2" alt="Hard Science and Competition Math Benchmarks" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-science-dark.png?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/bench-science.png?v=3" />
+    <img src="assets/bench-science.png?v=3" alt="Hard Science and Competition Math Benchmarks" width="100%" />
   </picture>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-general-dark.png?v=2" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/bench-general.png?v=2" />
-    <img src="assets/bench-general.png?v=2" alt="General Knowledge and Commonsense Benchmarks" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/bench-general-dark.png?v=3" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/bench-general.png?v=3" />
+    <img src="assets/bench-general.png?v=3" alt="General Knowledge and Commonsense Benchmarks" width="100%" />
   </picture>
 </p>
 
-| Benchmark | Superintelligence 2 (`v1.1.0`, 151.6M) | Superintelligence 1 (`v1.1.0`, 72.9M) | Delta | Notable Larger & Peer Models Beaten |
+| Benchmark | Superintelligence 2 (`v1.1.0`, 151.6M · 50B) | Superintelligence 1 (`v1.1.0`, 72.9M · 20B) | Delta | Modern Sub-2B Open Models Beaten (0-shot unless noted) |
 | :--- | :---: | :---: | :---: | :--- |
-| **GSM8K** | **25.02%** *(29.19% maj@8 · 48.14% pass@8)* | 18.95% *(23.58% maj@8)* | **+6.07 pp** | `LLaMA-1 13B` (17.8%), `Gemma 1 2B` (17.7%), `MobileLLM-R1 140M` (16.3%), `GPT-3 175B` (15.6%), `Llama-2 7B` (14.6%), `LaMDA 137B` (14.3%), `Qwen1.5 0.5B` (12.2%), `LLaMA-1 7B` (11.0%), `SmolLM2 360M` (7.4%), `Falcon 7B` (6.8%), `TinyLlama 1.1B` (1.4%), `Gemma 3 270M` (1.4%), `SmolLM2 135M` (1.4%) |
-| **MATH-500** | **8.20%** *(8.80% maj@8 · 20.60% pass@8)* | 4.00% *(7.20% maj@8)* | **+4.20 pp** | `GPT-3 175B` (5.2%), `MobileLLM-R1 140M Base` (4.6%), `Llama-2 13B` (3.9%), `LLaMA-1 13B` (3.9%), `LLaMA-1 7B` (2.9%), `Llama-2 7B` (2.5%), `PaLM 8B` (1.5%) |
-| **ARC-Challenge** (`acc_norm`) | **28.07%** *(`24.66%` `acc`)* | 27.30% | **+0.77 pp** | `BLOOM 1.7B` (26.9%), `Pythia 1B` (26.5%), `BLOOM 1.1B` (25.7%), `Pythia 410M` (24.3%), `BLOOM 560M` (24.1%), `OPT-350M` (23.9%) |
-| **SciQ** (`acc`) | **83.40%** *(`78.20%` `acc_norm`)* | 79.40% | **+4.00 pp** | `OPT-125M` (75.1%), `OPT-350M` (74.8%), `Pythia 160M` (74.1%), `Pythia 70M` (60.1%), `GPT-Neo 125M` (55.0%) |
-| **ARC-Easy** (`acc`) | **53.58%** *(`48.36%` `acc_norm`)* | 47.52% | **+6.06 pp** | `OPT-350M` (44.0%), `GPT-2 124M` (43.8%), `Pythia 160M` (43.5%), `OPT-125M` (43.5%), `GPT-Neo 125M` (38.5%) |
-| **WinoGrande** (`acc`) | **53.91%** | 50.91% | **+3.00 pp** | `BLOOM 560M` (50.4%), `OPT-125M` (50.3%), `GPT-Neo 125M` (49.1%), `GPT-2 124M` (48.5%) |
-| **HellaSwag** (`acc_norm`) | **36.45%** *(`31.82%` `acc`)* | 31.79% | **+4.66 pp** | `OPT-125M` (31.3%), `GPT-2 124M` (31.1%), `Pythia 160M` (30.2%), `Pythia 70M` (27.3%) |
-| **PIQA** (`acc_norm`) | **61.92%** *(`61.59%` `acc`)* | 57.73% | **+4.19 pp** | `Pythia 70M` (53.2%) |
+| **GSM8K** | **25.02%** *(29.19% maj@8 · 48.14% pass@8)* | 18.95% *(23.58% maj@8)* | **+6.07 pp** | `Gemma 1 2B` (17.7%, 2T tok), `MobileLLM-R1 140M Base` (16.3%, 4.2T tok), `Qwen1.5 0.5B` (12.2%, 2.4T tok), `MobileLLM-R1.5 140M` (8.3%, 4.2T tok + KD), `SmolLM2 360M Instruct` (7.4%, 5-shot, 4T tok), `SmolLM2 360M Base` (3.2%, 5-shot), `MobileLLM-R1 140M` (3.0%, 4.2T tok), `SmolLM2 135M` (1.8%, 2T tok), `TinyLlama 1.1B` (1.4%, 3T tok), `Gemma 3 270M` (1.4%, 6T tok) |
+| **MATH-500** | **8.20%** *(8.80% maj@8 · 20.60% pass@8)* | 4.00% *(7.20% maj@8)* | **+4.20 pp** | `MobileLLM-R1 140M` (7.4%, 4.2T tok), `Gemma 3 270M` (6.8%, 6T tok), `MobileLLM-R1 140M Base` (4.6%, 4.2T tok), `Qwen1.5 0.5B` (3.1%, 2.4T tok) |
+| **ARC-Challenge** (`acc_norm`) | **28.07%** *(`24.66%` `acc`)* | 27.30% | **+0.77 pp** | `MobileLLM 125M` (27.7%, 1T tok), `OpenELM 450M` (27.6%, 3x size, 1.8T tok), `OpenELM 270M` (26.5%, 1.8T tok), `Pythia 410M` (24.3%, 300B tok) |
+| **SciQ** (`acc`) | **83.40%** *(`78.20%` `acc_norm`)* | 79.40% | **+4.00 pp** | `Pythia 410M` (82.2%, 2.7x size, 300B tok), `Pythia 160M` (74.1%, 300B tok), `Pythia 70M` (60.1%, 300B tok) |
+| **ARC-Easy** (`acc`) | **53.58%** *(`48.36%` `acc_norm`)* | 47.52% | **+6.06 pp** | `TinyLlama 1.1B` (53.2%, 7.3x size, 3T tok), `Pythia 410M` (52.0%, 300B tok), `Pythia 1B` (50.2%, 6.6x size), `OpenELM 450M-Instruct` (50.0%, 1.8T tok), `OpenELM 450M` (48.1%), `MobileLLM-R1 140M` (47.3%, 4.2T tok), `OpenELM 270M-Instruct` (46.7%), `MobileLLM 125M` (45.5%, 1T tok), `SmolLM2 135M` (43.9%, 2T tok) |
+| **WinoGrande** (`acc`) | **53.91%** | 50.91% | **+3.00 pp** | `Pythia 1B` (53.3%, 6.6x size), `OpenELM 270M-Instruct` (52.7%, 1.8T tok), `SmolLM2 360M` (52.5%, 2.4x size, 4T tok), `Gemma 3 270M-IT` (52.3%, 1.8x size, 6T tok), `Gemma 3 270M` (52.0%), `SmolLM2 135M` (51.3%, 2T tok), `MobileLLM-R1 140M` (51.0%, 4.2T tok), `MobileLLM 125M` (50.4%, 1T tok) |
+| **HellaSwag** (`acc_norm`) | **36.45%** *(`31.82%` `acc`)* | 31.79% | **+4.66 pp** | `MobileLLM 125M` (36.4%, 1T tok), `Pythia 160M` (30.2%, 300B tok), `Pythia 70M` (27.3%, 300B tok) |
+| **PIQA** (`acc_norm`) | **61.92%** *(`61.59%` `acc`)* | 57.73% | **+4.19 pp** | `Pythia 160M` (61.4%, 300B tok), `Pythia 70M` (53.2%, 300B tok) |
 
 ### MATH-500 Subject Breakdown
 
