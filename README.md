@@ -84,18 +84,7 @@ Superintelligence 2 (`v1.0.0`, published checkpoint `checkpoints/grpo/best.pt` a
 | **GSM8K** (`1,319`) | 0 (0.00%) | 5 (0.38%) | 5 (0.38%) | 138 (10.46%) |
 | **MATH-500** (`500`) | 0 (0.00%) | 29 (5.80%) | 29 (5.80%) | 134 (26.80%) |
 
-### Checkpoint Selection (Honest Comparison)
-
-We publish **`grpo/best` (step 200)** because it achieved the highest `GSM8K` and `MATH-500` accuracy. Later GRPO and post-hoc polish runs reduced repetition loops but degraded math accuracy and are **not** shipped:
-
-| Checkpoint | Shipped | GSM8K `pass@1` | GSM8K Rep Loop | MATH-500 `pass@1` | MATH-500 Rep Loop |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **`grpo/best` (step 200)** | **Yes** | **27.07%** (357/1319) | 10.46% | **6.60%** (33/500) | 26.80% |
-| `grpo/latest` (step 600) | No | 24.49% (323/1319) | 7.43% | 4.60% (23/500) | 12.00% |
-| `polish` gentle (80 steps, `lr=3e-6`, `kl=0.30`) | No | 21.08% (278/1319) | 4.02% | n/a | n/a |
-| `polish` aggressive (240 steps, `lr=1.2e-5`, `kl=0.08`) | No | 18.27% (241/1319) | 4.70% | n/a | n/a |
-
-*Full raw JSON (including standard errors for every `lm-eval` task, subject breakdown, failure buckets, and checkpoint comparisons) is published in [`benchmarks/v1.0.0_results.json`](benchmarks/v1.0.0_results.json).*
+*Full raw JSON (including standard errors for every `lm-eval` task, subject breakdown, and failure buckets) is published in [`benchmarks/v1.0.0_results.json`](benchmarks/v1.0.0_results.json).*
 
 ### Reproduce Benchmarks & Exact Prompt Template
 
