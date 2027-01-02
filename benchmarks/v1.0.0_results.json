@@ -1,0 +1,127 @@
+{
+  "model": "plasmova/Superintelligence-2",
+  "version": "v1.0.0",
+  "checkpoint": "checkpoints/grpo/best.pt (step 200)",
+  "parameters": 151590000,
+  "pretrain_tokens": 50000000000,
+  "context_length": 4096,
+  "vocab_size": 32064,
+  "tokenizer": "microsoft/Phi-3-mini-4k-instruct",
+  "dtype": "bfloat16",
+  "evaluated_at": "2027-01-01",
+  "reasoning": {
+    "gsm8k": {
+      "dataset": "openai/gsm8k",
+      "config": "main",
+      "split": "test",
+      "samples": 1319,
+      "decoding": "greedy (do_sample=False, max_new_tokens=768)",
+      "system_prompt": "Reasoning effort: medium",
+      "pass_at_1": 0.2707,
+      "correct": 357,
+      "empty": 0,
+      "unparsed": 5,
+      "truncated": 5,
+      "repetition_loop": 138,
+      "repetition_loop_rate": 0.1046
+    },
+    "math_500": {
+      "dataset": "HuggingFaceH4/MATH-500",
+      "split": "test",
+      "samples": 500,
+      "decoding": "greedy (do_sample=False, max_new_tokens=768)",
+      "system_prompt": "Reasoning effort: medium",
+      "pass_at_1": 0.066,
+      "correct": 33,
+      "empty": 0,
+      "unparsed": 29,
+      "truncated": 29,
+      "repetition_loop": 134,
+      "repetition_loop_rate": 0.268,
+      "by_subject": {
+        "Algebra": {"correct": 16, "total": 124, "pass_at_1": 0.129},
+        "Counting & Probability": {"correct": 2, "total": 38, "pass_at_1": 0.0526},
+        "Geometry": {"correct": 2, "total": 41, "pass_at_1": 0.0488},
+        "Intermediate Algebra": {"correct": 4, "total": 97, "pass_at_1": 0.0412},
+        "Number Theory": {"correct": 2, "total": 62, "pass_at_1": 0.0323},
+        "Prealgebra": {"correct": 6, "total": 82, "pass_at_1": 0.0732},
+        "Precalculus": {"correct": 1, "total": 56, "pass_at_1": 0.0179}
+      }
+    }
+  },
+  "checkpoint_comparison": {
+    "grpo_best_step_200": {
+      "gsm8k_pass_at_1": 0.2707,
+      "gsm8k_correct": 357,
+      "gsm8k_unparsed": 5,
+      "gsm8k_repetition_rate": 0.1046,
+      "math_500_pass_at_1": 0.066,
+      "math_500_correct": 33,
+      "math_500_unparsed": 29,
+      "math_500_repetition_rate": 0.268
+    },
+    "grpo_latest_step_600": {
+      "gsm8k_pass_at_1": 0.2449,
+      "gsm8k_correct": 323,
+      "gsm8k_unparsed": 26,
+      "gsm8k_repetition_rate": 0.0743,
+      "math_500_pass_at_1": 0.046,
+      "math_500_correct": 23,
+      "math_500_unparsed": 32,
+      "math_500_repetition_rate": 0.12
+    },
+    "polish_aggressive_240_not_shipped": {
+      "gsm8k_pass_at_1": 0.1827,
+      "gsm8k_correct": 241,
+      "gsm8k_unparsed": 3,
+      "gsm8k_repetition_rate": 0.047
+    },
+    "polish_gentle_80_not_shipped": {
+      "gsm8k_pass_at_1": 0.2108,
+      "gsm8k_correct": 278,
+      "gsm8k_unparsed": 4,
+      "gsm8k_repetition_rate": 0.0402
+    }
+  },
+  "lm_eval_harness": {
+    "command": "lm_eval --model hf --model_args pretrained=plasmova/Superintelligence-2,trust_remote_code=True,dtype=bfloat16 --tasks arc_easy,arc_challenge,hellaswag,piqa,winogrande,sciq --batch_size 64",
+    "num_fewshot": 0,
+    "seed": 0,
+    "results": {
+      "arc_easy": {
+        "acc": 0.5282,
+        "acc_stderr": 0.0102,
+        "acc_norm": 0.4773,
+        "acc_norm_stderr": 0.0102
+      },
+      "arc_challenge": {
+        "acc": 0.2398,
+        "acc_stderr": 0.0125,
+        "acc_norm": 0.2739,
+        "acc_norm_stderr": 0.013
+      },
+      "hellaswag": {
+        "acc": 0.3196,
+        "acc_stderr": 0.0047,
+        "acc_norm": 0.3643,
+        "acc_norm_stderr": 0.0048
+      },
+      "piqa": {
+        "acc": 0.6159,
+        "acc_stderr": 0.0113,
+        "acc_norm": 0.6208,
+        "acc_norm_stderr": 0.0113
+      },
+      "winogrande": {
+        "acc": 0.5335,
+        "acc_stderr": 0.014
+      },
+      "sciq": {
+        "acc": 0.819,
+        "acc_stderr": 0.0122,
+        "acc_norm": 0.766,
+        "acc_norm_stderr": 0.0134
+      }
+    }
+  }
+}
