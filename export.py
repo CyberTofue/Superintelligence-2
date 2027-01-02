@@ -326,7 +326,7 @@ def export_stage(cfg, stage: str) -> None:
 def export_latest_completed_stage(cfg=None) -> str | None:
     if cfg is None:
         cfg = Config()
-    for stage in ("grpo", "opd", "sft", "pretrain"):
+    for stage in ("grpo_r2", "polish", "grpo", "opd", "sft", "pretrain"):
         if stage_complete(cfg, stage):
             export_stage(cfg, stage)
             return stage

@@ -107,10 +107,11 @@ class Config:
     grpo_lr: float = 8e-6
     grpo_min_lr: float = 8e-7
     grpo_warmup_steps: int = 30
-    grpo_kl_coef: float = 0.001
+    grpo_kl_coef: float = 0.025
     grpo_clip_eps: float = 0.2
     grpo_clip_eps_high: float = 0.28
     grpo_loss_type: str = "sapo"
+    grpo_seq_norm: bool = True
     grpo_tau_pos: float = 1.0
     grpo_tau_neg: float = 1.05
     grpo_format_reward: float = 0.0
@@ -130,5 +131,33 @@ class Config:
     grpo_arc_weight: float = 0.10
     grpo_save_interval: int = 100
     grpo_output: str = "checkpoints/grpo/latest.pt"
+
+    polish_steps: int = 400
+    polish_lr: float = 1.2e-5
+    polish_min_lr: float = 1.2e-6
+    polish_warmup_steps: int = 25
+    polish_math_kl_coef: float = 0.60
+    polish_chat_kl_coef: float = 0.08
+    polish_onpolicy_prompts: int = 1024
+    polish_micro_batch_size: int = 8
+    polish_grad_accum_steps: int = 4
+    polish_max_seq_len: int = 1536
+    polish_eval_interval: int = 100
+    polish_save_interval: int = 100
+    polish_output: str = "checkpoints/polish/latest.pt"
+
+    grpo_r2_steps: int = 450
+    grpo_r2_prompts_per_step: int = 6
+    grpo_r2_group_size: int = 8
+    grpo_r2_lr: float = 6e-6
+    grpo_r2_min_lr: float = 6e-7
+    grpo_r2_warmup_steps: int = 25
+    grpo_r2_kl_coef: float = 0.03
+    grpo_r2_max_new_tokens: int = 640
+    grpo_r2_rollout_prompts: int = 12
+    grpo_r2_eval_interval: int = 50
+    grpo_r2_eval_samples: int = 128
+    grpo_r2_save_interval: int = 50
+    grpo_r2_output: str = "checkpoints/grpo_r2/latest.pt"
 
     seed: int = 1337

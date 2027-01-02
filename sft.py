@@ -103,43 +103,112 @@ _SFT_SMOLTALK2_MT_IF_THINK_SOURCE = Source(
     "multi_turn_reasoning_if_think",
     ("messages",),
 )
-_REASONING_CUES = (
-    "why",
-    "how",
-    "prove",
-    "solve",
-    "calculate",
-    "compute",
-    "explain",
-    "compare",
-    "derive",
-    "find",
-    "evaluate",
-    "write",
-    "code",
-    "debug",
-    "implement",
-    "list",
-    "difference",
-    "convert",
-    "translate",
-    "summarize",
-    "analyze",
-    "analyse",
+_PHATIC_CHAT_EXACT = frozenset({
+    "hi",
+    "hello",
+    "hey",
+    "hey there",
+    "hi there",
+    "hello there",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "yo",
+    "sup",
+    "how are you",
+    "hows it going",
+    "how's it going",
+    "whats up",
+    "what's up",
+    "thanks",
+    "thank you",
+    "thank you so much",
+    "thx",
+    "ty",
+    "appreciate it",
+    "ok",
+    "okay",
+    "ok cool",
+    "sounds good",
+    "got it",
+    "bye",
+    "goodbye",
+    "see you",
+    "see ya",
+    "cya",
+})
+_REP_CHAR_RE = re.compile(r"(.{12,80}?)\1{3,}", re.DOTALL)
+_REFUSAL_BOILERPLATE = (
+    "as an ai",
+    "as a large language model",
+    "as a language model",
+    "as an artificial intelligence",
+    "i'm just an ai",
+    "i am just an ai",
+    "i cannot fulfill",
+    "i can't fulfill",
+    "i'm unable to provide personal",
+    "i am unable to provide personal",
+    "it is important to consult a professional",
+    "consult a healthcare professional",
 )
-_STRUCTURAL_OPS = set("0123456789=+*/^%<>[]{}()`\\")
+_GREETING_LEAK_PHRASES = (
+    "okay, the user just said",
+    "the user just said",
+    "the user is greeting",
+    "acknowledge their greeting",
+    "keep it friendly and open-ended",
+    "keep the tone positive and welcoming",
+)
+
+
+def _has_repetition_loop(text: str) -> bool:
+    if not text:
+        return False
+    if _REP_CHAR_RE.search(text):
+        return True
+    words = text.lower().split()
+    n_w = len(words)
+    if n_w >= 20:
+        seen5: dict[tuple[str, ...], int] = {}
+        for i in range(n_w - 4):
+            ng5 = tuple(words[i : i + 5])
+            c5 = seen5.get(ng5, 0) + 1
+            if c5 >= 3:
+                return True
+            seen5[ng5] = c5
+        seen4: dict[tuple[str, ...], int] = {}
+        for i in range(n_w - 3):
+            ng4 = tuple(words[i : i + 4])
+            c4 = seen4.get(ng4, 0) + 1
+            if c4 >= 4:
+                return True
+            seen4[ng4] = c4
+    lines = [ln.strip().lower() for ln in text.splitlines() if len(ln.strip()) >= 10]
+    if len(lines) >= 3:
+        seen_ln: dict[str, int] = {}
+        for ln in lines:
+            c_ln = seen_ln.get(ln, 0) + 1
+            if c_ln >= 3:
+                return True
+            seen_ln[ln] = c_ln
+    return False
+
+
+def _has_spurious_refusal(text: str) -> bool:
+    low = text.lower()
+    return any(p in low for p in _REFUSAL_BOILERPLATE)
+
+
+def _has_greeting_leak(text: str) -> bool:
+    low = text.lower()
+    return any(p in low for p in _GREETING_LEAK_PHRASES)
 
 
 def _is_trivial_chat_prompt(text: str) -> bool:
-    s = text.strip()
-    if not s or len(s) > 48:
-        return False
-    if any(ch in _STRUCTURAL_OPS for ch in s):
-        return False
-    words = re.findall(r"[a-zA-Z']+", s.lower())
-    if not words or len(words) > 8:
-        return False
-    return not any(w in _REASONING_CUES for w in words)
+    s = re.sub(r"[!?.…,]+", "", text.strip().lower())
+    s = re.sub(r"\s+", " ", s).strip()
+    return s in _PHATIC_CHAT_EXACT
 
 
 def _strip_trivial_thoughts(messages: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -297,7 +366,7 @@ def _openmath_sft_stream(cfg: Config, seed_offset: int = 0):
             sol = (ex.get("generated_solution") or "").strip()
             ans = (ex.get("expected_answer") or "").strip()
             split = _split_boxed_solution(sol, expected=ans)
-            if not prob or split is None:
+            if not prob or split is None or _has_repetition_loop(split[0]):
                 continue
             yielded = True
             yield f"{prob}\n\nPut your final answer inside \\boxed{{}}.", split[0], split[1]
@@ -316,7 +385,7 @@ def _opencode_sft_stream(cfg: Config, seed_offset: int = 0):
             if not prompt or not output:
                 continue
             reasoning, answer = _split_think_and_answer(output)
-            if not answer:
+            if not answer or _has_repetition_loop(reasoning) or _has_repetition_loop(answer) or _has_spurious_refusal(answer):
                 continue
             yielded = True
             yield prompt, reasoning, answer
@@ -335,7 +404,7 @@ def _science_sft_stream(cfg: Config, seed_offset: int = 0):
             if not prompt or not output:
                 continue
             reasoning, answer = _split_think_and_answer(output)
-            if not answer:
+            if not answer or _has_repetition_loop(reasoning) or _has_repetition_loop(answer) or _has_spurious_refusal(answer):
                 continue
             yielded = True
             yield prompt, reasoning, answer
@@ -414,14 +483,20 @@ def _nemotron_chat_sft_stream(cfg: Config, seed_offset: int = 0):
             if isinstance(raw_in, list) and len(raw_in) > 1:
                 msgs = _normalize_chat_messages(list(raw_in) + [{"role": "assistant", "content": output}])
                 if msgs is not None:
-                    yielded = True
-                    yield _strip_trivial_thoughts(msgs), "", ""
+                    bad = any(
+                        m["role"] == "assistant"
+                        and (_has_repetition_loop(m["content"]) or _has_spurious_refusal(m["content"]) or _has_greeting_leak(m["content"]))
+                        for m in msgs
+                    )
+                    if not bad:
+                        yielded = True
+                        yield _strip_trivial_thoughts(msgs), "", ""
                 continue
             prompt = _as_text(raw_in)
             if not prompt:
                 continue
             reasoning, answer = _split_think_and_answer(output)
-            if not answer:
+            if not answer or _has_repetition_loop(reasoning) or _has_repetition_loop(answer) or _has_spurious_refusal(answer) or _has_greeting_leak(reasoning) or _has_greeting_leak(answer):
                 continue
             if _is_trivial_chat_prompt(prompt):
                 reasoning = ""
@@ -439,6 +514,12 @@ def _smoltalk_sft_stream(source: Source, cfg: Config, seed_offset: int = 0):
         for ex in stream_source(source, seed=cfg.seed + seed_offset + epoch, buffer_size=256, data_dir=cfg.data_dir):
             msgs = _normalize_chat_messages(ex.get("messages"))
             if msgs is None:
+                continue
+            if any(
+                m["role"] == "assistant"
+                and (_has_repetition_loop(m["content"]) or _has_spurious_refusal(m["content"]) or _has_greeting_leak(m["content"]))
+                for m in msgs
+            ):
                 continue
             yielded = True
             yield _strip_trivial_thoughts(msgs), "", ""
@@ -790,7 +871,7 @@ def _openmath2_sft_stream(cfg: Config, seed_offset: int = 0):
             sol = (ex.get("generated_solution") or "").strip()
             ans = (ex.get("expected_answer") or "").strip()
             split = _split_boxed_solution(sol, expected=ans)
-            if not prob or split is None:
+            if not prob or split is None or _has_repetition_loop(split[0]):
                 continue
             yielded = True
             yield f"{prob}\n\nPut your final answer inside \\boxed{{}}.", split[0], split[1]

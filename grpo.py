@@ -10,7 +10,7 @@ from checkpoints import build_payload, read_status, save_payload, save_status, s
 from config import Config
 from data import Source, stream_source
 from model import Model
-from sft import effort_system_prompt
+from sft import _has_greeting_leak, _has_repetition_loop, _has_spurious_refusal, effort_system_prompt
 from train import _dist_info, _lr_multiplier, _strip_compile_prefix, build_adamw, evaluate as evaluate_lm, load_model_checkpoint
 
 MATH_CONFIGS = (
@@ -123,13 +123,21 @@ def _score_completion(
 ) -> tuple[float, bool]:
     pred = extract_answer(text)
     has_fmt = _has_think_format(text)
+    is_loop = _has_repetition_loop(text)
+    is_bad = _has_spurious_refusal(text) or _has_greeting_leak(text)
     is_correct = pred == answer
-    if is_correct:
+    if is_correct and not is_loop and not is_bad:
         base = 1.0 if has_fmt else 0.85
         if budget_penalty > 0.0 and target_budget > 0 and comp_len > target_budget:
             overflow = min(1.0, (comp_len - target_budget) / max(1, target_budget))
-            base = max(0.7, base - budget_penalty * overflow)
+            base = max(0.75, base - budget_penalty * overflow)
         return base, True
+    if is_correct and (is_loop or is_bad):
+        return 0.10, False
+    if is_loop:
+        return -0.30, False
+    if is_bad:
+        return -0.20, False
     if format_reward > 0.0 and has_fmt:
         return format_reward, False
     return 0.0, False
@@ -370,12 +378,12 @@ def _sample_multi_prompts(
     for sid in stop_ids:
         done_mask |= next_ids.squeeze(-1) == sid
     steps_done = 1
-    ones_col = torch.ones((B, 1), dtype=torch.bool, device=device)
+    kv_valid_full = torch.ones((B, L_max + max_new), dtype=torch.bool, device=device)
+    kv_valid_full[:, :L_max] = kv_valid
     max_pos_idx = model.cfg.max_seq_len - 1
     for step_idx in range(1, max_new):
-        if bool(done_mask.all().item()):
+        if (step_idx & 15) == 0 and bool(done_mask.all().item()):
             break
-        kv_valid = torch.cat((kv_valid, ones_col), dim=1)
         step_pos = pos_ids.clamp(max=max_pos_idx)
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
             logits, past_kv = model(
@@ -383,7 +391,7 @@ def _sample_multi_prompts(
                 pos_ids=step_pos,
                 past_key_values=past_kv,
                 use_cache=True,
-                key_padding_mask=kv_valid,
+                key_padding_mask=kv_valid_full[:, : L_max + step_idx],
             )
         pos_ids = (pos_ids + 1).clamp(max=max_pos_idx)
         next_logits = logits[:, -1, :].float()
@@ -558,15 +566,16 @@ def _score_candidate_batch(
                 format_reward=format_reward,
                 budget_penalty=budget_penalty,
             )
+            defect = _has_repetition_loop(decoded) or _has_spurious_refusal(decoded) or _has_greeting_leak(decoded)
             truncated = len(comp_ids) >= max_new and (not stop_ids or comp_ids[-1] not in stop_ids)
-            scored.append((comp_ids, reward, is_correct, truncated))
+            scored.append((comp_ids, reward, is_correct, truncated, defect))
         rewards = torch.tensor([s[1] for s in scored], dtype=torch.float32)
         reward_sum += float(rewards.sum().item())
         reward_count += len(scored)
         if len(accepted) >= needed:
             continue
-        has_finished_neg = any((not s[2]) and (not s[3]) for s in scored)
-        kept = [s for s in scored if s[2] or (not s[3]) or (not has_finished_neg)]
+        has_finished_neg = any((not s[2]) and (not s[3] or s[4]) for s in scored)
+        kept = [s for s in scored if s[2] or s[4] or (not s[3]) or (not has_finished_neg)]
         n_correct = sum(1 for s in kept if s[2])
         if len(kept) < 2 or n_correct == 0 or n_correct == len(kept):
             continue
@@ -578,7 +587,7 @@ def _score_candidate_batch(
             old_logps = _completion_logprobs_batch(model, prompt_ids, comp_only, device)
             ref_logps = _completion_logprobs_batch(ref_model, prompt_ids, comp_only, device) if ref_model is not None else old_logps
         rollouts = []
-        for (comp_ids, reward, is_correct, _), old_logp, ref_logp in zip(kept, old_logps, ref_logps):
+        for (comp_ids, reward, is_correct, _, _), old_logp, ref_logp in zip(kept, old_logps, ref_logps):
             if old_logp.numel() == 0 or ref_logp.numel() == 0:
                 continue
             rollouts.append((comp_ids, old_logp.detach(), ref_logp.detach(), reward, is_correct))
@@ -799,6 +808,7 @@ def train_grpo(cfg: Config, tok, device: torch.device | None = None, checkpoint:
     clip_eps_low = cfg.grpo_clip_eps
     clip_eps_high = getattr(cfg, "grpo_clip_eps_high", cfg.grpo_clip_eps)
     loss_type = str(getattr(cfg, "grpo_loss_type", "sapo"))
+    seq_norm = bool(getattr(cfg, "grpo_seq_norm", True))
     tau_pos = float(getattr(cfg, "grpo_tau_pos", 1.0))
     tau_neg = float(getattr(cfg, "grpo_tau_neg", 1.05))
     max_resample_factor = max(1, getattr(cfg, "grpo_max_resample_factor", 4))
@@ -892,9 +902,14 @@ def train_grpo(cfg: Config, tok, device: torch.device | None = None, checkpoint:
                                 ratio = torch.exp((new_logp - old_logp).clamp(min=-20.0, max=20.0))
                                 tau = tau_pos if adv >= 0.0 else tau_neg
                                 pg_tok = -(4.0 / tau) * torch.sigmoid(tau * (ratio - 1.0)) * adv_t
-                                tok_loss = pg_tok.sum() + cfg.grpo_kl_coef * kl_tok.sum()
-                                loss_piece = tok_loss / global_tokens
-                                loss_sum += float(tok_loss.item())
+                                if seq_norm:
+                                    seq_loss = pg_tok.mean() + cfg.grpo_kl_coef * kl_tok.mean()
+                                    loss_piece = seq_loss / global_seqs
+                                    loss_sum += float(seq_loss.item()) * n_tok
+                                else:
+                                    tok_loss = pg_tok.sum() + cfg.grpo_kl_coef * kl_tok.sum()
+                                    loss_piece = tok_loss / global_tokens
+                                    loss_sum += float(tok_loss.item())
                             elif loss_type == "cispo":
                                 ratio = torch.exp((new_logp - old_logp).clamp(min=-20.0, max=20.0))
                                 clipped_is = torch.clamp(ratio, 1.0 - clip_eps_low, 1.0 + clip_eps_high).detach()
